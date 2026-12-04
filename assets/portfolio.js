@@ -15,7 +15,7 @@
   // 처음 주소로 도착한 절, 또는 새로고침 전 스크롤 위치. 글꼴·그림이 늦게 와 위치가 밀리면 settle()에서 한 번 더 맞춤(그사이 사용자가 움직이지 않았을 때만)
   let arrived = '', restoreY = null, userMoved = false;
   ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((t) => addEventListener(t, () => { userMoved = true; }, { once: true, passive: true }));
-  const POS = `pf-portfolio-y:${location.pathname}`;                 // 새로고침해도 읽던 곳으로(내용을 늦게 그려 브라우저가 스스로 되돌리지 못함)
+  const POS = `pf-portfolio-y:${location.pathname}${location.search}`;                 // 새로고침해도 읽던 곳으로(내용을 늦게 그려 브라우저가 스스로 되돌리지 못함)
   try { history.scrollRestoration = 'manual'; } catch { /* 그대로 */ }
   addEventListener('pagehide', () => { try { sessionStorage.setItem(POS, String(Math.round(scrollY))); } catch { /* 저장소 막힘 */ } });
   let resolveReady;
@@ -45,6 +45,22 @@
     if (window.PFLocale) { pf = PFLocale.data(pf); projects = PFLocale.data(projects); }
     render(pf, projects);
     await window.PFScrapbook?.decorate(root, pf, projects);
+    // A project card opens a focused detail page using the same curated content.
+    const requestedProject = new URL(location.href).searchParams.get('project');
+    if (requestedProject) {
+      const project = projects.find(p => p.id === requestedProject);
+      if (project) {
+        const keep = new Set([`p-${project.id}`, `p-${project.id}-core`]);
+        root.querySelectorAll('main > *').forEach(el => {
+          if (keep.has(el.id)) el.classList.remove('print-only');
+          else el.remove();
+        });
+        const home = 'index.html#selected-work';
+        root.querySelector('.top-name').href = home;
+        root.querySelector('.top nav ul').innerHTML = `<li><a href="${home}">3D Projects</a></li><li><a href="index.html#work-experience">Work Experience</a></li>`;
+        document.title = `${project.title} · Portfolio`;
+      }
+    }
     window.PFLocale?.mount();
     bind();
     arrived = go(projects);                                            // 내용을 그린 뒤라 브라우저가 처음 주소의 절로 스스로 가지 못함
@@ -115,8 +131,8 @@
       <h3>${esc(s.name)}</h3><ul>${(s.evidence || []).map((e) => `<li><span>${inline(e.text)}</span>${byId[e.project] ? link({ href: `#p-${e.project}`, label: esc(byId[e.project].title), kind: 'anchor', cls: 'chip' }) : ''}</li>`).join('')}</ul></li>`).join('')}</ul>`, 'tint'));
 
     // ④ 프로젝트마다 소개 + 기능 소개
-    projects.forEach((p, j) => {
-      const no = t('page.project-no', { no: pad2(j + 1), total });
+    projects.filter(p => p.id === new URL(location.href).searchParams.get('project')).forEach((p, j) => {
+      const no = t('page.project-no', { no: pad2(projects.indexOf(p) + 1), total });
       out.push(projectIntro(p, no, sec, btn, printUrls).replace('class="sec', 'class="sec print-only'));
       const fe = features(p, no, sec, btn);
       if (fe) out.push(fe.replace('class="sec', 'class="sec print-only'));

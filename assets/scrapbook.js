@@ -3,6 +3,7 @@ window.PFScrapbook = {
   async decorate(root, pf, projects) {
     const appsData = window.PFLocale ? PFLocale.data(await PF.loadJSON('data/apps.json')) : await PF.loadJSON('data/apps.json');
     const { esc } = PF;
+    const detailUrl = id => `index.html?project=${encodeURIComponent(id)}`;
     const appsPending = appsData.some(app => app.isPlaceholder);
     const hero = root.querySelector('.hero');
     hero.querySelector('.hero-mark')?.remove();
@@ -14,7 +15,7 @@ window.PFScrapbook = {
       ${floatLink('float-phone', '#ios-apps', 'iOS apps', '<span class="mini-phone"><span class="phone-island"></span><span class="phone-flower">✳</span><span class="phone-caption">made for<br>every day.</span><span class="phone-home"></span></span>')}
       ${floatLink('float-code', '#stack', 'Under the hood', '<span class="code-sticker">&lt;/&gt;</span>')}
       ${floatLink('float-game', '#selected-work', '3D Projects', '<span class="gamepad"><i class="dpad"></i><i class="game-button one"></i><i class="game-button two"></i><i class="game-light"></i></span>')}
-      ${floatLink('float-photo', projects[0] ? PF.docUrl(projects[0].id) : '#selected-work', 'A work in progress', `<span class="polaroid">${projects[0]?.cover ? `<img src="${esc(PF.srcPath(projects[0].id, projects[0].cover))}" alt="" loading="eager">` : '<span>PLAY</span>'}<span>little things, built with care</span></span>`) }
+      ${floatLink('float-photo', projects[0] ? detailUrl(projects[0].id) : '#selected-work', 'A work in progress', `<span class="polaroid">${projects[0]?.cover ? `<img src="${esc(PF.srcPath(projects[0].id, projects[0].cover))}" alt="" loading="eager">` : '<span>PLAY</span>'}<span>little things, built with care</span></span>`) }
       <span class="float-object float-star" aria-hidden="true"><span class="object-art paper-star">✳</span></span>
       <span class="float-object float-disc" aria-hidden="true"><span class="object-art disc"></span></span>
       <span class="desk-sticker">a little curious.<br>a little playful.</span>
@@ -48,13 +49,13 @@ window.PFScrapbook = {
     apps.innerHTML = `<div class="wrap"><div class="section-heading"><div><p class="eyebrow">SMALL APPS, EVERYDAY IDEAS</p><h2>made for <em>every day.</em></h2></div><p class="section-aside">iOS APPS<br>${appsPending ? 'DETAILS IN PROGRESS' : 'DEVELOPMENT & OPERATIONS'}</p></div><p class="section-description">Explore my iOS projects, from the people they serve to the decisions behind them.</p><div class="app-grid">${appsData.map(app=>`<article class="app-placeholder ${['sage','blue','sand'].includes(app.tone) ? app.tone : 'sage'}"><a class="app-preview" href="app.html?p=${encodeURIComponent(app.id)}" aria-label="View ${esc(app.title)} project">${PFAppPreview()}<span class="placeholder-tag">VIEW PROJECT</span></a><div class="app-caption"><h3 class="app-card-title">${PFAppIcon(app)}<span>${esc(app.title)}</span></h3>${app.isPlaceholder ? '<span class="coming-soon">In progress</span>' : ''}</div><p>${esc(app.summary)}</p><div class="app-card-links"><a class="app-project-link" href="app.html?p=${encodeURIComponent(app.id)}">VIEW PROJECT <span aria-hidden="true">＋</span></a>${PF.isUrl(app.appStore) ? `<a class="app-link-note" href="${esc(app.appStore)}" target="_blank" rel="noopener noreferrer">App Store</a>` : '<span class="app-link-note">App Store link coming soon</span>'}</div></article>`).join('')}</div></div>`;
     experience.after(apps);
     const work = document.createElement('section');work.id = 'selected-work';work.className='sec work-overview no-print';
-    work.innerHTML = `<div class="wrap"><div class="section-heading"><div><p class="eyebrow">FROM AN IDEA TO SOMETHING PLAYABLE</p><h2>a little more <em>play.</em><span class="heading-spark" aria-hidden="true">✳</span></h2></div><p class="section-aside">UNITY PROJECTS<br>현재는 템플릿 샘플입니다</p></div><div class="work-grid">${projects.map(p=>`<a class="work-card" href="${esc(PF.docUrl(p.id))}"><div class="work-image">${p.cover?`<img src="${esc(PF.srcPath(p.id,p.cover))}" alt="${esc(p.title)} 게임 화면" loading="lazy">`:''}<span>VIEW PROJECT</span></div><div class="work-card-title"><h3>${esc(p.title)}</h3><span aria-hidden="true">＋</span></div><p>${esc(p.tagline || '')}</p></a>`).join('')}</div></div>`;
+    work.innerHTML = `<div class="wrap"><div class="section-heading"><div><p class="eyebrow">FROM AN IDEA TO SOMETHING PLAYABLE</p><h2>a little more <em>play.</em><span class="heading-spark" aria-hidden="true">✳</span></h2></div><p class="section-aside">UNITY PROJECTS<br>현재는 템플릿 샘플입니다</p></div><div class="work-grid">${projects.map(p=>`<a class="work-card" href="${esc(detailUrl(p.id))}"><div class="work-image">${p.cover?`<img src="${esc(PF.srcPath(p.id,p.cover))}" alt="${esc(p.title)} 게임 화면" loading="lazy">`:''}<span>VIEW PROJECT</span></div><div class="work-card-title"><h3>${esc(p.title)}</h3><span aria-hidden="true">＋</span></div><p>${esc(p.tagline || '')}</p></a>`).join('')}</div></div>`;
     // Keep the home page as an overview; project content lives on dedicated pages.
     apps.after(work);
     root.querySelectorAll('a[href^="#p-"]').forEach(a => {
       const anchor = a.getAttribute('href').slice(3);
       const project = projects.find(p => anchor === p.id || anchor.startsWith(`${p.id}-`));
-      if (project) a.href = PF.docUrl(project.id);
+      if (project) a.href = detailUrl(project.id);
     });
     const stack = root.querySelector('#stack');
     root.querySelector('#glance')?.before(stack);
