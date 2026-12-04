@@ -234,3 +234,43 @@ a.float-object:hover .object-label,a.float-object:focus-visible .object-label { 
 .project-skill-evidence h3 { font-size:18px; margin:0 0 8px; }
 .project-skill-evidence p,.project-skill-evidence li { font-size:16px; line-height:1.8; }
 .project-skill-evidence ul { padding-left:20px; }
+/* Found-object collage, using the supplied photographs without repainting them. */
+@media screen {
+  .collage-sticker { mix-blend-mode:multiply; }
+  .collage-window { display:block; position:relative; overflow:hidden; width:100%; filter:none; }
+  .collage-window img { position:absolute; display:block; max-width:none; height:auto; }
+  a.collage-sticker:hover .object-art { filter:none; }
+  .collage-sticker .object-label { position:absolute; left:50%; transform:translate(-50%,4px); white-space:nowrap; }
+  a.collage-sticker:hover .object-label,a.collage-sticker:focus-visible .object-label { transform:translate(-50%,0); }
+  .sticker-journal { width:190px; left:7%; top:150px; transform:rotate(-13deg); }
+  .sticker-coffee { width:140px; left:43%; top:45px; transform:rotate(9deg); }
+  .sticker-blue-figures { width:150px; right:9%; top:65px; transform:rotate(9deg); }
+  .sticker-books { width:200px; left:5%; top:455px; transform:rotate(-9deg); }
+  .sticker-tea { width:90px; right:19%; top:650px; transform:rotate(14deg); }
+  .sticker-sugar { width:90px; left:66%; top:70px; transform:rotate(-14deg); }
+  .sticker-exclamation { width:40px; left:23%; top:650px; transform:rotate(10deg); }
+  .sticker-coffee .object-art,.sticker-books .object-art { animation-delay:-2s; }
+  .sticker-blue-figures .object-art,.sticker-tea .object-art { animation-delay:-4s; }
+}
+@media screen and (max-width:900px) {
+  .sticker-journal { width:145px; left:5%; top:155px; }
+  .sticker-blue-figures { width:125px; right:7%; }
+  .sticker-books { width:150px; left:3%; top:550px; }
+}
+@media screen and (max-width:600px) {
+  .sticker-journal { width:110px; left:5%; top:135px; }
+  .sticker-coffee { width:90px; left:39%; top:105px; }
+  .sticker-blue-figures { width:90px; right:6%; top:165px; }
+  .sticker-sugar { width:65px; left:70%; top:85px; }
+  .sticker-books { width:120px; left:4%; top:790px; }
+  .sticker-tea { width:65px; right:9%; top:800px; }
+  .sticker-exclamation { width:27px; left:53%; top:805px; }
+  .collage-sticker .object-label { display:none; }
+}
+.collage-filters { position:absolute; pointer-events:none; }
+.collage-window img { filter:url(#paper-cutout); }
+@media screen and (max-width:600px) {
+  .sticker-books { width:110px; top:770px; }
+  .sticker-tea { width:60px; top:775px; }
+  .sticker-exclamation { top:775px; }
+}

@@ -13,17 +13,22 @@ window.PFScrapbook = {
     const hero = root.querySelector('.hero');
     hero.querySelector('.hero-mark')?.remove();
     hero.querySelector('.wrap').classList.add('original-cover');
-    const floatLink = (cls, target, label, visual) => `<a class="float-object ${cls}" href="${target}" aria-label="${label}"><span class="object-art">${visual}</span><span class="object-label">${label}</span></a>`;
-    hero.insertAdjacentHTML('afterbegin', `<div class="desk wrap no-print">
+    // Reuse the supplied JPEGs unchanged. CSS blends white paper into the grid.
+    const collage = (name, target, label, crop) => {
+      const [width,height,x,y,cropWidth,cropHeight] = crop;
+      const visual = `<span class="object-art collage-window" style="aspect-ratio:${cropWidth}/${cropHeight}"><img src="assets/images/cover-stickers/${name}.jpg" alt="" width="${width}" height="${height}" fetchpriority="high" style="width:${width/cropWidth*100}%;left:${-x/cropWidth*100}%;top:${-y/cropHeight*100}%"></span>`;
+      return target ? `<a class="float-object collage-sticker sticker-${name}" href="${target}" aria-label="${label}">${visual}<span class="object-label">${label}</span></a>` : `<span class="float-object collage-sticker sticker-${name}" aria-hidden="true">${visual}</span>`;
+    };
+    hero.insertAdjacentHTML('afterbegin', `<svg class="collage-filters" aria-hidden="true" width="0" height="0"><defs><filter id="paper-cutout" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -8 -8 -8 0 23.2"/></filter></defs></svg><div class="desk wrap no-print">
       <p class="desk-note">A LITTLE SPACE FOR<br>THINGS I MAKE &amp; CARE ABOUT.</p>
       <span class="corner-note">DIGITAL WORKSPACE / PORTFOLIO</span>
-      ${floatLink('float-phone', '#ios-apps', 'iOS apps', '<span class="mini-phone"><span class="phone-island"></span><span class="phone-flower">✳</span><span class="phone-caption">made for<br>every day.</span><span class="phone-home"></span></span>')}
-      ${floatLink('float-code', '#work-experience', 'Work Experience', '<span class="code-sticker">&lt;/&gt;</span>')}
-      ${floatLink('float-game', '#selected-work', '3D Projects', '<span class="gamepad"><i class="dpad"></i><i class="game-button one"></i><i class="game-button two"></i><i class="game-light"></i></span>')}
-      ${floatLink('float-photo', projects[0] ? detailUrl(projects[0].id) : '#selected-work', 'A work in progress', `<span class="polaroid">${projects[0]?.cover ? `<img src="${esc(PF.srcPath(projects[0].id, projects[0].cover))}" alt="" loading="eager">` : '<span>PLAY</span>'}<span>little things, built with care</span></span>`) }
-      <span class="float-object float-star" aria-hidden="true"><span class="object-art paper-star">✳</span></span>
-      <span class="float-object float-disc" aria-hidden="true"><span class="object-art disc"></span></span>
-      <span class="desk-sticker">a little curious.<br>a little playful.</span>
+      ${collage('journal', '#ios-apps', 'iOS apps', [600,600,105,135,400,335])}
+      ${collage('coffee', '#work-experience', 'Work Experience', [500,500,90,100,315,285])}
+      ${collage('blue-figures', '#selected-work', '3D Projects', [538,630,0,0,538,630])}
+      ${collage('books', null, '', [736,736,40,140,640,495])}
+      ${collage('tea', null, '', [600,600,165,150,270,310])}
+      ${collage('sugar', null, '', [800,1200,235,495,330,250])}
+      ${collage('exclamation', null, '', [736,1308,205,350,335,780])}
       <div class="desk-title"><p class="desk-kicker">HELLO, WELCOME TO MY</p><h2>little corner<br>of the <em>internet.</em><span class="title-star" aria-hidden="true">✳</span></h2></div>
       <div class="desk-bottom"><p>코드로 만들고, 경험으로 다듬는 작은 공간.</p><a class="text-link" href="#selected-work">Explore my work <span aria-hidden="true">＋</span></a></div>
     </div>`);
