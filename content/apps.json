@@ -1,0 +1,2108 @@
+[
+  {
+    "id": "app-1",
+    "title": "Butto",
+    "tone": "sage",
+    "symbol": "✳",
+    "summary": "Butto is an iOS app that shows the local time, weather, and neighborhood news of friends and family in other time zones on a single card. Users can send a hello with one emoji and react to articles from a friend's city. From a home screen widget, they can check on a friend's day and send emojis without opening the app.",
+    "appStore": "https://apps.apple.com/us/app/butto/id6761648901",
+    "github": null,
+    "screenshots": [],
+    "sections": [
+      {
+        "id": "system-architecture",
+        "label": "SYSTEM ARCHITECTURE",
+        "title": "From a Friend’s Day to Apps, Widgets, and Notifications",
+        "text": "",
+        "blocks": [
+          {
+            "id": "topology",
+            "rich": true,
+            "label": "",
+            "title": "",
+            "text": "I connected friend cards, emoji greetings, local news, and short media around the same friend profile. The app owns profile and friendship writes; widgets read App Group snapshots and delegate authenticated sends to the app process. This keeps Firebase authentication and write paths out of the widget extension.",
+            "hideHeading": true,
+            "image": {
+              "src": {
+                "en": "assets/images/butto/system-topology-en.png",
+                "ko": "assets/images/butto/system-topology-ko.png"
+              },
+              "alt": "Butto app, widget, notification extension, and backend topology",
+              "width": 1344,
+              "height": 1590
+            },
+            "takeaways": [
+              "The sender supplies a recipient UID, and Cloud Functions look up FCM tokens on the server. Recipient push tokens are not exposed to sending clients.",
+              "The widget makes its own requests only for WeatherKit and the public news endpoint; other friend data comes from the app’s snapshot.",
+              "Development and release builds use separate collection prefixes, App Groups, and URL schemes to avoid mixing data and opening the wrong app."
+            ]
+          },
+          {
+            "id": "state-boundaries",
+            "rich": true,
+            "label": "STATE BOUNDARIES",
+            "title": "Use reducers where asynchronous inputs converge",
+            "text": "I applied TCA to domains where authentication, remote updates, time, and navigation change the same state. Layout and animation remain local SwiftUI @State. This keeps coordination rules testable without moving every visual interaction into a reducer.",
+            "table": {
+              "headers": [
+                "Reducer",
+                "Inputs coordinated"
+              ],
+              "rows": [
+                [
+                  "AppFeature",
+                  "Authentication, initial loading, friend listener, profile saving"
+                ],
+                [
+                  "FriendsFeature + Path",
+                  "Friend connections, external routes, and navigation stack"
+                ],
+                [
+                  "EmojiChatFeature",
+                  "Taps, received notifications, reaction context, and outbox status"
+                ],
+                [
+                  "NewsFeature",
+                  "Place resolution, feeds, subscriptions, and translation"
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "friend-card",
+        "label": "FRIEND CARD",
+        "title": "Keep a Friend’s “Now” in One Card",
+        "text": "",
+        "blocks": [
+          {
+            "id": "fanout",
+            "rich": true,
+            "label": "PROFILE PROPAGATION",
+            "title": "Fan out infrequent profile writes, then listen once",
+            "text": "A card combines local time, weather, status, and profile images. Instead of reading N user documents whenever a friend list opens, I copy a changed profile into each recipient’s friends collection. Profile edits are less frequent than card views, so the receiving app can update all cards through one collection listener.",
+            "steps": [
+              {
+                "title": "Save and propagate",
+                "text": "Update my users document, then use withTaskGroup to write my copy in each friend’s collection with merge: true. Log failures per recipient."
+              },
+              {
+                "title": "Listen and publish a snapshot",
+                "text": "FriendsListenerClient updates FriendsFeature and the App Group snapshot consumed by widgets."
+              },
+              {
+                "title": "Refresh only what changed",
+                "text": "Refetch images only when their update timestamps change. WeatherService is an actor with a 30-minute cache; TimelineView updates the clock every minute."
+              }
+            ],
+            "details": {
+              "title": "Trade-off: writes scale with the friend count",
+              "items": [
+                "Each edit creates one write per friend. Failed recipients have no dedicated retry queue; the next profile save updates them again. Larger friend counts would require revisiting propagation, potentially in a server function."
+              ]
+            }
+          },
+          {
+            "id": "bootstrap",
+            "rich": true,
+            "label": "STARTUP ORDER",
+            "title": "Finish initial loading before starting the listener",
+            "text": "When a Firestore snapshot arrived before local friends had loaded, the merge treated existing friends as new. I fixed the order in one AppFeature effect: sign in, load local and remote data in parallel with async let, commit the initial state, then start the listener. The splash waits for that state, and cancellable(id:cancelInFlight:) keeps only one listener alive."
+          }
+        ]
+      },
+      {
+        "id": "emoji-delivery",
+        "label": "EMOJI DELIVERY",
+        "title": "From One Tap to a Greeting That Survives Disconnection",
+        "text": "",
+        "blocks": [
+          {
+            "id": "burst",
+            "rich": true,
+            "label": "BURST COALESCING",
+            "title": "Turn taps and time into a testable delivery rule",
+            "text": "The friend screen originally held burst sending, received-emoji playback, and 24-hour history in @State and ad hoc Tasks. I moved these rules to EmojiChatFeature and separated persistence and sending into EmojiHistoryClient and EmojiSendClient. Repeated taps extend a 0.8-second window and coalesce the same emoji up to ×10.",
+            "code": {
+              "en": "// Burst timer effect — restarted by each tap\n.run { send in\n    try await clock.sleep(for: Self.burstWindow)\n    await send(.burstWindowEnded)\n}\n.cancellable(id: CancelID.burst, cancelInFlight: true)\n\n// Leaving the screen flushes the remaining burst\ncase .onDisappear:\n    return .merge(.cancel(id: CancelID.burst), flush(&state))",
+              "ko": "// 연타 타이머 이펙트 — 탭마다 다시 시작\n.run { send in\n    try await clock.sleep(for: Self.burstWindow)\n    await send(.burstWindowEnded)\n}\n.cancellable(id: CancelID.burst, cancelInFlight: true)\n\n// 화면을 나가도 남은 묶음은 즉시 전송\ncase .onDisappear:\n    return .merge(.cancel(id: CancelID.burst), flush(&state))"
+            },
+            "postCodeText": "Writing the reducer tests exposed a lost-send bug: leaving within the burst window cancelled the pending message. onDisappear now cancels only the timer and flushes the burst immediately. Tests advance TestClock rather than waiting in real time."
+          },
+          {
+            "id": "outbox",
+            "rich": true,
+            "label": "DURABLE OUTBOX",
+            "title": "Persist before sending, retry without changing identity",
+            "text": "A single Cloud Function call with try? silently lost greetings while offline. I routed app and widget sends through EmojiOutbox: persist the item in UserDefaults before sending, keep its original messageID and sentAt across retries, and deduplicate received messages by ID. This prevents duplicate playback if delivery succeeded but the response was lost.",
+            "table": {
+              "headers": [
+                "Failure",
+                "Handling"
+              ],
+              "rows": [
+                [
+                  "Transient network / unavailable / deadline exceeded",
+                  "Retry after 5, 10, 20… seconds; interval capped at 10 minutes"
+                ],
+                [
+                  "Permanent: invalid argument, missing recipient, permission denied",
+                  "Drop immediately"
+                ],
+                [
+                  "Eight failed attempts or older than 24 hours",
+                  "Drop from the queue"
+                ]
+              ]
+            },
+            "takeaways": [
+              "OutboxQueue is a Codable value type taking now as input. The MainActor wrapper owns network calls, persistence, and retry timers, keeping backoff and expiry independently testable.",
+              "A flush reentry guard and an inFlight ID set prevent concurrent sends of the same item. Foregrounding, network recovery, new sends, and scheduled retries trigger a flush.",
+              "Only items with attempts > 0 count as waiting, avoiding an offline-status flash during normal online sending. A waitingCounts stream updates the app and widget feedback."
+            ],
+            "details": {
+              "title": "Execution limit",
+              "items": [
+                "Retries run while the app is alive. If the app is terminated, queued items wait until the next launch or foreground transition; no background task scheduler is used."
+              ]
+            }
+          },
+          {
+            "id": "notification",
+            "rich": true,
+            "label": "RECEIVING",
+            "title": "Preserve the sender and reaction context in notifications",
+            "text": "The server sends mutable-content pushes; a notification service extension fetches the sender image and builds an INSendMessageIntent communication notification. Structured EmojiContext values identify reactions to news, weather, time, status, or Flipside. Article titles are translated on-device when the language pack is available, otherwise the original title remains.",
+            "takeaways": [
+              "APNs expiry, outbox expiry, and unseen-emoji history all use 24 hours. The same retention rule applies across sending, transport, and playback.",
+              "A notification tap becomes an AppRoute, opening the sender’s screen and playing the received emoji through the same route as other entry points."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "local-news",
+        "label": "LOCAL NEWS",
+        "title": "From a Friend’s City to a Readable Local Feed",
+        "text": "",
+        "blocks": [
+          {
+            "id": "source-transition",
+            "rich": true,
+            "label": "SOURCE SELECTION",
+            "title": "Manage publisher feeds on the server, resolve titles on-device",
+            "text": "I initially used Google News RSS for every city, but its usage conditions made it unsuitable as the long-term default source. After comparing four news API providers, I chose a server-managed directory of publisher RSS feeds. Country feeds are fetched on-device; city feeds are aggregated on the server with a shared 30-minute cache. Headlines are translated only when rows appear.",
+            "table": {
+              "headers": [
+                "Constraint",
+                "Implementation decision"
+              ],
+              "rows": [
+                [
+                  "A global outlet directory is too large to curate manually",
+                  "Report outlets found in Google’s local section at most once per city/device every 20 hours; a daily function checks feeds and usage conditions"
+                ],
+                [
+                  "Need to compare sources during transition",
+                  "Run two NewsFeature stores with different newsClient dependencies in a test-build comparison screen"
+                ],
+                [
+                  "A city needs enough usable outlets before switching",
+                  "Retire Google per city after five days of reports, all reported outlets checked, and at least three usable outlets"
+                ],
+                [
+                  "Some feeds permit only personal use",
+                  "Keep these subscriptions on the direct device-fetch path rather than server aggregation"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "story-ranking",
+            "rich": true,
+            "label": "STORY RANKING",
+            "title": "Avoid duplicate stories and one-publisher dominance",
+            "text": "Concatenating RSS feeds repeated the same story and let prolific publishers dominate. I added comparable ranking rules to OutletMerge.rank on-device and rankCityItems on the server. Both accept now so fixtures can validate filtering and ranking without relying on the current date.",
+            "steps": [
+              {
+                "title": "Filter by age and locality",
+                "text": "Keep articles from the last seven days. National outlets need the city name in the headline for the city feed."
+              },
+              {
+                "title": "Cluster title terms",
+                "text": "Use character bigrams for Korean, Chinese, and Japanese; words of at least four characters otherwise. Match at least two rare terms with an overlap ratio of 0.3."
+              },
+              {
+                "title": "Rank and diversify",
+                "text": "Prioritize multi-outlet coverage, then feed position and recency. Reserve the top three positions for different publishers."
+              }
+            ],
+            "details": {
+              "title": "Remaining limits",
+              "items": [
+                "Clustering compares lexical overlap, not meaning; differently worded reports can remain separate. Cities without enough approved feeds still use Google during the transition."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "widgets",
+        "label": "HOME SCREEN WIDGETS",
+        "title": "Check In and Send Without Opening the App",
+        "text": "",
+        "blocks": [
+          {
+            "id": "widget-process",
+            "rich": true,
+            "label": "INTENT PROCESS",
+            "title": "Send from the app process without opening the app",
+            "text": "Emoji sending requires the app’s authentication state. Running it as a regular widget AppIntent would require Firebase Auth and credential sharing in the extension, while opening the app would break the interaction. I chose LiveActivityIntent to execute the send in the app process and reuse the same outbox. WidgetBridge installs its handler during app initialization.",
+            "comparisonTable": {
+              "headers": [
+                "Approach",
+                "Trade-off"
+              ],
+              "rows": [
+                [
+                  "Send inside the widget extension",
+                  "Requires authentication sharing and SDKs in the extension; not selected"
+                ],
+                [
+                  "Open the app to send",
+                  "Interrupts the widget interaction; not selected"
+                ],
+                [
+                  "LiveActivityIntent",
+                  "Reuse app authentication and outbox in the app process; selected"
+                ]
+              ]
+            },
+            "postTableText": "The emoji-cycle arrow needs no authentication, so CycleWidgetEmojiIntent remains a regular AppIntent in the widget process. I selected the process based on the operation’s dependencies."
+          },
+          {
+            "id": "widget-budget",
+            "rich": true,
+            "label": "TIMELINES & MEMORY",
+            "title": "Budget time, images, and feedback for an extension",
+            "text": "I implemented seven widget types with AppIntentConfiguration and AppEntity selection. Each timeline fetches weather in parallel once per friend, then reuses it for 60 minute-spaced entries. This separates the one-minute clock from hourly WeatherKit requests.",
+            "table": {
+              "headers": [
+                "Widget",
+                "Data and refresh"
+              ],
+              "rows": [
+                [
+                  "Small / Medium friend cards and lock-screen widgets",
+                  "App Group + WeatherKit; minute-spaced entries, hourly weather"
+                ],
+                [
+                  "Quick Emoji / Emoji Grid / Emoji Picker",
+                  "App Group selections and send feedback; cycle or send through intents"
+                ],
+                [
+                  "Friend’s Local News",
+                  "Public endpoint with snapshot fallback; four 15-minute entries per timeline"
+                ]
+              ]
+            },
+            "takeaways": [
+              "The app writes images at no more than 500px; the widget uses ImageIO thumbnail decoding to stay within its pixel-area budget.",
+              "Send results live in App Group: Sending, Sent ×N, queued, or failed. A default entry three seconds later clears feedback; results older than 20 seconds are ignored.",
+              "If reinstalling invalidates every configured friend ID, the provider falls back to the first available friend instead of leaving a permanent placeholder."
+            ]
+          },
+          {
+            "id": "widget-refresh",
+            "rich": true,
+            "label": "READS & BACKGROUND REFRESH",
+            "title": "Keep widget reads bounded and refresh changed profiles",
+            "text": "The widget has no login, so widgetCityNews is a public, read-only GET endpoint. It serves only registered cities, uses Cache-Control: public, max-age=900 and maxInstances: 3, and falls back to the app’s translated news snapshot on failure. Requests cannot start collection work for a new city.",
+            "takeaways": [
+              "A profile-change push lets the app briefly update its App Group snapshot and reload widgets. Within the background execution budget, it fetches the changed friend first and falls back to a full refresh on failure."
+            ],
+            "details": {
+              "title": "Silent pushes are best-effort",
+              "items": [
+                "iOS does not guarantee silent-push delivery, including after force quit or under power constraints. Opening the app reconciles the snapshot when background delivery does not happen."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "entry-points",
+        "label": "ENTRY POINTS",
+        "title": "From an External Entry to the Intended Screen",
+        "text": "",
+        "blocks": [
+          {
+            "id": "route-inbox",
+            "rich": true,
+            "label": "ENTRY ROUTING",
+            "title": "Normalize seven entry points into one buffered route stream",
+            "text": "Widgets, notifications, invitation links, Siri, Shortcuts, and Spotlight can arrive before the app has loaded its friends. I normalize them to AppRoute and post through RouteInbox, an AsyncStream retaining the newest eight routes. FriendsFeature applies the route when data is ready; unresolved routes expire after 20 seconds rather than opening a stale destination later.",
+            "table": {
+              "headers": [
+                "Entry",
+                "Route and result"
+              ],
+              "rows": [
+                [
+                  "Friend / emoji widget",
+                  "friend → open the selected friend"
+                ],
+                [
+                  "News widget headline",
+                  "friend + article → open that article"
+                ],
+                [
+                  "Emoji notification",
+                  "emoji → open sender and play the emoji"
+                ],
+                [
+                  "Friend-request notification",
+                  "friendRequest → list with confirmation sheet"
+                ],
+                [
+                  "Invitation QR",
+                  "invite → QR connection flow"
+                ],
+                [
+                  "Universal Link from messaging",
+                  "invite → app, or installation page when absent"
+                ],
+                [
+                  "Siri / Shortcuts / Spotlight",
+                  "OpenFriendIntent → the same friend route"
+                ]
+              ]
+            },
+            "subsections": [
+              {
+                "title": "One URL codec shared by app and widget",
+                "text": "AppURL owns both creation and parsing, replacing four independent URL builders. Round-trip tests cover query delimiters, Korean text, and plus signs. Invitation tokens are limited to 64 alphanumeric or hyphen characters and two HTTPS hosts before Firestore is queried. The debug scheme is butto-dev://, isolated from release widgets."
+              }
+            ]
+          },
+          {
+            "id": "navigation-stack",
+            "rich": true,
+            "label": "NAVIGATION STATE",
+            "title": "Replace presentation flags and timing workarounds with StackState",
+            "text": "Four navigationDestination booleans did not define which screen should win. Opening a newly connected friend required dismissing QR, waiting 550ms, then pushing the friend. I moved the stack to FriendsFeature as StackState<Path>, making a deep link an explicit state replacement instead of a timed sequence of view events.",
+            "code": {
+              "en": "@Reducer enum Path {\n    case friend(FriendScreen)\n    case qrCode(QRCodeScreen)\n    case nearby(NearbyScreen)\n    case confirmConnection(ConfirmConnectionScreen)\n}",
+              "ko": "@Reducer enum Path {\n    case friend(FriendScreen)\n    case qrCode(QRCodeScreen)\n    case nearby(NearbyScreen)\n    case confirmConnection(ConfirmConnectionScreen)\n}"
+            },
+            "table": {
+              "headers": [
+                "Situation",
+                "Stack rule"
+              ],
+              "rows": [
+                [
+                  "Same friend is already on top",
+                  "Keep that screen; update articleToOpen or emojiToPlay and increment reentries"
+                ],
+                [
+                  "Different friend’s link or notification",
+                  "Replace the stack with [that friend]; Back returns to the list"
+                ],
+                [
+                  "Finish adding a friend through QR",
+                  "Replace QR with the new friend in one state change, without a sleep"
+                ],
+                [
+                  "Delete a friend",
+                  "Remove that friend’s screen from the stack"
+                ]
+              ]
+            },
+            "postTableText": "The current top screen is derived from the stack, removing three view-lifecycle tracking events. Cold-start and already-open routes now follow the same path.",
+            "details": {
+              "title": "Boundary that remains local to the screen",
+              "items": [
+                "Chat and news stores remain owned by the friend view. Moving chat effects into a stack element needs a pop-time flush design so removing a screen does not cancel an unsent burst. Articles still open after a 650ms transition delay.",
+                "Universal Links depend on Firebase Hosting and real-device association. Simulator E2E covers the app scheme; older in-app scanners do not understand HTTPS QR codes."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "flipside",
+        "label": "FLIPSIDE",
+        "title": "From the Back of a Card to a Five-Second Moment",
+        "text": "",
+        "blocks": [
+          {
+            "id": "media-pipeline",
+            "rich": true,
+            "label": "MEDIA PIPELINE",
+            "title": "Bound video size and show a poster before playback",
+            "text": "Flipping a friend card reveals one photo or a video up to five seconds long, retained permanently or for 24 hours. I bound duration, resolution, and bitrate to make transfers predictable: HEVC with H.264 fallback, a 1280px long edge, and 2 Mbps video. A five-second video is approximately 1.2 MB at that bitrate, before container and audio overhead.",
+            "steps": [
+              {
+                "title": "Select and encode",
+                "text": "Capture or select media, trim a five-second range, encode MP4, and generate a JPEG poster from the first frame at quality 0.75."
+              },
+              {
+                "title": "Upload media and metadata",
+                "text": "Write video and poster to Firebase Storage; save kind, focus, and expiresAt in the profile. nil means permanent retention."
+              },
+              {
+                "title": "Poster first, play only while visible",
+                "text": "Show the poster while downloading the full video, then loop it muted only while the card back is visible. Hide expired items."
+              }
+            ],
+            "takeaways": [
+              "Focus and retention edits update metadata without uploading again; trimming a different range re-encodes the video.",
+              "Photo re-encoding preserves the EXIF capture date while removing GPS metadata."
+            ],
+            "details": {
+              "title": "Playback and storage limits",
+              "items": [
+                "Playback currently waits for the complete download rather than streaming. Download duration is logged in DEBUG, but time to first frame has not been measured.",
+                "Expiry is enforced by clients hiding media; a server job to delete expired files has not been implemented."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "friend-connection",
+        "label": "FRIEND CONNECTION",
+        "title": "Connect Through an Invitation and Mutual Confirmation",
+        "text": "",
+        "blocks": [
+          {
+            "id": "connection-state",
+            "rich": true,
+            "label": "",
+            "title": "",
+            "text": "I use anonymous Firebase authentication so QR codes, links, and nearby pairing do not require a sign-up form. An invitation token expires after seven days. Scanning adds a pending friend; only the recipient’s acceptance confirms the relationship. Failed request delivery rolls back the pending entry without consuming the token. Pending requests and responses are reconciled when the app starts, even if a push was missed.",
+            "hideHeading": true,
+            "takeaways": [
+              "MultipeerConnectivity is limited to discovery and pairing. Emoji and profile propagation use the same Firestore / FCM paths as other connections.",
+              "A nightly function removes expired invitation tokens and requests."
+            ]
+          },
+          {
+            "id": "ghost-documents",
+            "rich": true,
+            "label": "DATA INTEGRITY",
+            "title": "Avoid creating a document while marking a disconnection",
+            "text": "Using setData(merge: true) to mark a disconnection created a document containing only disconnected when the counterpart had no friend entry. I changed it to updateData, which fails if the document does not exist, and added listener cleanup for previously created malformed entries."
+          }
+        ]
+      },
+      {
+        "id": "testing",
+        "label": "TESTING",
+        "title": "Verify Time and External Events Without Waiting",
+        "text": "",
+        "blocks": [
+          {
+            "id": "test-strategy",
+            "rich": true,
+            "label": "",
+            "title": "",
+            "text": "Burst windows, route expiry, retry backoff, and retention depend on time; profile and news behavior depend on remote systems. I inject clocks and clients, and make decision functions accept now, so tests can reproduce the rules without real delays or live network calls.",
+            "hideHeading": true,
+            "table": {
+              "headers": [
+                "Method",
+                "What it verifies"
+              ],
+              "rows": [
+                [
+                  "TestClock",
+                  "0.8-second burst grouping and 20-second pending-route expiry"
+                ],
+                [
+                  "Pure values with now",
+                  "Outbox backoff, news ranking, widget snapshot merging"
+                ],
+                [
+                  "Dependency clients and actor spies",
+                  "Firestore call arguments and outbox count streams"
+                ],
+                [
+                  "Round trips",
+                  "AppURL encoding/decoding and outbox Codable persistence"
+                ],
+                [
+                  "XCUITest",
+                  "Four E2E tests use seeded demo friends and fixed IDs to open real app-scheme routes and verify Back navigation"
+                ],
+                [
+                  "node:test",
+                  "Server news rules and profile-change widget-push fields"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "test-coverage",
+            "rich": true,
+            "label": "COVERAGE BY DOMAIN",
+            "title": "Test the rules at their owning boundary",
+            "text": "The test suite contains 176 Swift Testing declarations, four XCUITest E2E cases, and 22 node:test cases. Parameterized Swift tests may execute more cases than their declaration count.",
+            "table": {
+              "headers": [
+                "Test group",
+                "Declarations",
+                "Representative checks"
+              ],
+              "rows": [
+                [
+                  "NewsFeatureTests",
+                  "37",
+                  "Feed loading, subscriptions, and translation"
+                ],
+                [
+                  "OutletNewsTests",
+                  "31",
+                  "Story clustering and ranking"
+                ],
+                [
+                  "EmojiChatFeatureTests",
+                  "21",
+                  "Bursts, flush on exit, duplicate reception, notification entry"
+                ],
+                [
+                  "DeepLinkTests",
+                  "20",
+                  "URLs, stack replacement, cold start, expiry"
+                ],
+                [
+                  "FlipsideTests",
+                  "17",
+                  "Expiry, trim range, focus, EXIF, serialization"
+                ],
+                [
+                  "FriendsFeatureTests",
+                  "14",
+                  "Connection state and client calls"
+                ],
+                [
+                  "EmojiOutboxTests",
+                  "11",
+                  "Retry limits, permanent failures, expiry, persistence"
+                ],
+                [
+                  "Other Swift tests",
+                  "25",
+                  "Widget bridge, article values, localization helpers, and place search"
+                ]
+              ]
+            },
+            "details": {
+              "title": "Verification limits",
+              "items": [
+                "Tests currently run locally; there is no CI workflow or Firestore security-rules test suite. Simulator route E2E does not verify Universal Link association on real devices."
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "isPlaceholder": false,
+    "icon": "assets/images/butto/app-icon.png",
+    "techStack": [
+      "Swift",
+      "SwiftUI",
+      "TCA",
+      "Swift Concurrency",
+      "WidgetKit",
+      "App Intents",
+      "WeatherKit",
+      "Translation",
+      "AVFoundation",
+      "UserNotifications",
+      "Swift Testing",
+      "Firebase",
+      "Node.js"
+    ]
+  },
+  {
+    "id": "app-2",
+    "title": "Lettrd",
+    "tone": "blue",
+    "symbol": "◒",
+    "summary": "Lettrd is an iOS app that delivers Van Gogh’s letters on a recurring schedule. Users can explore people and artworks referenced in each letter and save selected passages and paintings to revisit later. Saved content syncs privately across their devices through iCloud.",
+    "appStore": "https://apps.apple.com/us/app/lettrd/id6761928111",
+    "github": null,
+    "screenshots": [],
+    "sections": [
+      {
+        "id": "system-architecture",
+        "label": "SYSTEM ARCHITECTURE",
+        "title": "System architecture",
+        "text": "",
+        "image": {
+          "src": {
+            "en": "assets/images/lettrd/system-topology-en.png",
+            "ko": "assets/images/lettrd/system-topology-ko.png"
+          },
+          "alt": "Lettrd system architecture",
+          "width": 1344,
+          "height": 1556,
+          "notes": [
+            {
+              "title": "Image delivery is separated from the API server.",
+              "text": "The app retrieves images directly from CloudFront, backed by a private S3 bucket. Express handles lightweight JSON responses rather than image delivery."
+            },
+            {
+              "title": "User state stays on-device and in private iCloud storage.",
+              "text": "Highlights and bookmarks are stored on-device and synced through the user’s private CloudKit database. They are not sent to the application server, and no separate Lettrd account or sign-up is required."
+            },
+            {
+              "title": "The API endpoint is configured outside the app binary.",
+              "text": "The app reads the API server address from a configuration file hosted on GitHub Pages. When the server moves, updating this configuration redirects the app without requiring an app release, provided the API remains compatible."
+            }
+          ]
+        }
+      },
+      {
+        "id": "delivery",
+        "label": "LETTER DELIVERY ENGINE",
+        "title": "Letter Delivery Engine",
+        "text": "",
+        "images": [
+          {
+            "src": {
+              "en": "assets/images/lettrd/delivery-structure-en.png",
+              "ko": "assets/images/lettrd/delivery-structure-ko.png"
+            },
+            "alt": "Letter delivery engine structure",
+            "width": 1344,
+            "height": 792,
+            "notes": [
+              {
+                "title": "Delivery decisions have a single entry point.",
+                "text": "All four entry points call DeliveryClient. Delivery pause decisions are made there rather than duplicated across screens."
+              },
+              {
+                "title": "Arrival times are calculated by a pure function.",
+                "text": "The same inputs produce the same schedule. An injected test clock makes time-dependent cases, such as two weeks later, testable without waiting in real time."
+              },
+              {
+                "title": "Delivery continues when remote configuration is unavailable.",
+                "text": "If delivery rules or the interval table cannot be fetched, the engine falls back to its saved copy or built-in defaults."
+              }
+            ]
+          },
+          {
+            "src": {
+              "en": "assets/images/lettrd/delivery-sequence-en.png",
+              "ko": "assets/images/lettrd/delivery-sequence-ko.png"
+            },
+            "alt": "Letter delivery sequence",
+            "width": 1344,
+            "height": 684,
+            "notes": [
+              {
+                "title": "The inbox holds at most three unopened letters.",
+                "text": "Opening a letter starts the waiting period for the next letter from that opening time."
+              },
+              {
+                "title": "Delivery uses local notifications rather than a push server.",
+                "text": "The engine schedules upcoming deliveries only for the remaining available slots."
+              }
+            ]
+          }
+        ],
+        "intro": {
+          "title": "Delivery schedules are recalculated, not stored",
+          "text": "A single pure function, DeliverySchedule, determines when a letter arrives. Its inputs are the current segment (mode, pause state, and start time), the server-provided interval table (segments and representative dates), delivery rules, the timestamps of previously opened letters, and the current time. The wait for the next letter is the actual interval between two letters scaled and clamped to the selected mode’s limits.",
+          "code": {
+            "en": "// Core/Sources/CoreModels/DeliverySchedule.swift\npublic struct DeliveryModeRule: Codable, Equatable, Sendable {\n    public let k: Double          // Scale factor for the original letter interval\n    public let min: TimeInterval  // Minimum wait (seconds)\n    public let max: TimeInterval  // Maximum wait (seconds)\n\n    // Convert the original interval into this mode's wait.\n    // Treat negative intervals as zero, then clamp the result.\n    public func wait(forRealGap realGap: TimeInterval) -> TimeInterval {\n        Swift.min(Swift.max(Swift.max(realGap, 0) * k, min), max)\n    }\n}",
+            "ko": "// Core/Sources/CoreModels/DeliverySchedule.swift\npublic struct DeliveryModeRule: Codable, Equatable, Sendable {\n    public let k: Double          // 실제 편지 간격에 곱하는 비율\n    public let min: TimeInterval  // 최소 기다림(초)\n    public let max: TimeInterval  // 최대 기다림(초)\n\n    // 실제 간격을 이 모드의 기다림으로 바꾼다. 음수 간격은 0으로 보고 최솟값이 된다.\n    public func wait(forRealGap realGap: TimeInterval) -> TimeInterval {\n        Swift.min(Swift.max(Swift.max(realGap, 0) * k, min), max)\n    }\n}"
+          },
+          "table": {
+            "headers": [
+              "Mode",
+              "k",
+              "Minimum wait",
+              "Maximum wait"
+            ],
+            "rows": [
+              [
+                "Standard (default)",
+                "0.15",
+                "8 hours",
+                "2 days"
+              ],
+              [
+                "Realistic",
+                "0.35",
+                "8 hours",
+                "5 days"
+              ],
+              [
+                "Balanced",
+                "0.12",
+                "3 hours",
+                "2 days"
+              ],
+              [
+                "Fast",
+                "0.03",
+                "30 minutes",
+                "12 hours"
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "id": "data-model",
+        "label": "LETTER DATA & READING INTERFACE",
+        "title": "From Letter Data to the Reading Interface",
+        "text": "Letters, people, artworks, and places are stored in separate, normalized tables in a single PostgreSQL database on Supabase, with many-to-many relationships represented by junction tables. Separate relationship tables distinguish sketches drawn in a letter, artworks paired with those sketches, and paintings mentioned in the text. This preserves the basis of each relationship so the app can combine and present related material in order of evidential certainty.",
+        "screenshots": [],
+        "blocks": [
+          {
+            "id": "storage",
+            "rich": true,
+            "label": "STORAGE DESIGN",
+            "title": "A letter-centered schema, with evidence kept explicit",
+            "text": "The schema consists of 29 normalized PostgreSQL tables and 13 analytical views. Letters form the central entity, with people, places, artworks, and body markers connected through related tables. Translations are stored as separate rows per language.",
+            "cards": [
+              {
+                "title": "Letters & translations",
+                "text": "letters · letter_translations. Letter identity, delivery sequence, date ranges, and one translation per language."
+              },
+              {
+                "title": "People & correspondents",
+                "text": "people · person_translations · letter_people (N:M). Connect letters to people and store translated person information separately.",
+                "decision": "A role column distinguishes senders from recipients."
+              },
+              {
+                "title": "Artworks, sketches & image sources",
+                "text": "artworks · artwork_translations · collections · letter_sketches · letter_artworks · image_sources. Distinguish sketches in a letter, paired artworks, collections, and image provenance."
+              },
+              {
+                "title": "References & glossary",
+                "text": "letter_markers · letter_marker_spans · letter_marker_artworks · letter_glossary · glossary_entries · glossary_images. Separate marker identity, text spans, linked artworks, and glossary content.",
+                "decision": "Location lives in body markers; meaning lives in the database. Translations in five languages use the same number for the same artwork, preserving reference identity when text is retranslated."
+              },
+              {
+                "title": "Periods & places",
+                "text": "periods · period_events · locations and translation tables. Manage the period a letter belongs to, where it was written, and narrative events shown on the timeline. period_events represents timeline events rather than events attached to an individual letter."
+              },
+              {
+                "title": "Exhibitions",
+                "text": "exhibitions · exhibition_documents. Each exhibition has a language-specific JSONB document.",
+                "decision": "Store each editorial document as a complete JSONB value. Reference letters and artworks by number rather than database ID, so references remain stable across local and production databases."
+              },
+              {
+                "title": "Operations & content versioning",
+                "text": "app_config · content_version · analytics_events. Reviewed delivery boundaries, delivery rules, cache invalidation, and anonymous events.",
+                "decision": "Triggers on 28 content tables automatically advance content_version, allowing the app to invalidate cached content when the data changes."
+              }
+            ],
+            "takeaways": [
+              "Translations: a base table plus a unique (entity_id, language_code) translation row; fall back to English when needed.",
+              "Integrity: UNIQUE, CHECK, and foreign-key constraints reject duplicate or invalid content at the database boundary.",
+              "Migration: table consolidation and renaming use an expand–contract rollout, with server deployment between the two phases to keep the API available. Comparing 1,894 responses before and after the change confirmed identical results."
+            ],
+            "image": {
+              "src": {
+                "en": "assets/images/lettrd/db-structure-en.png",
+                "ko": "assets/images/lettrd/db-structure-ko.png"
+              },
+              "alt": "Lettrd database structure: letters, translations, related content, and operations",
+              "width": 1344,
+              "height": 918
+            }
+          },
+          {
+            "id": "query-path",
+            "rich": true,
+            "label": "API & DATABASE",
+            "title": "Match each screen’s request to the data it needs",
+            "text": "I consolidated letter detail retrieval into one SQL query, resolving the text language and aggregating related collections in the database to keep the request to one connection and one round trip. The endpoint table summarizes the data each screen receives.",
+            "links": [
+              {
+                "label": "API Reference",
+                "url": "https://lettrd.store/docs"
+              }
+            ],
+            "table": {
+              "headers": [
+                "Endpoint",
+                "Reads / processing",
+                "App-facing result"
+              ],
+              "rows": [
+                [
+                  "GET /letters/:id",
+                  "Use LATERAL and json_agg to retrieve the body and six related collections in one query, executed as a language-specific prepared statement.",
+                  "Letter detail, people, sketches, artworks, body references, and glossary."
+                ],
+                [
+                  "GET /letters/meta/batch",
+                  "Aggregate correspondents with LATERAL and json_agg in one query; truncate preview input to 400 characters in SQL.",
+                  "List metadata and a preview capped at 300 characters."
+                ],
+                [
+                  "GET /letters/schedule",
+                  "Limit content to reviewed_through_seq and return a compact array.",
+                  "[seq, id, date] for on-device delivery calculation."
+                ],
+                [
+                  "GET /periods",
+                  "Return first_seq and last_seq for each period. Constraint 065 ensures contiguous period ranges over seq.",
+                  "Period list; the app calculates progress from the last received seq."
+                ],
+                [
+                  "GET /periods/:slug/timeline",
+                  "Fetch events and artworks concurrently; use the date index to find one preceding and one following letter candidate for each artwork.",
+                  "Timeline events, artworks, and their letter links."
+                ],
+                [
+                  "GET /exhibitions",
+                  "Read summary fields populated during ingestion and build the list with one query.",
+                  "Exhibition list: title, introduction, cover, and letter / artwork counts."
+                ],
+                [
+                  "GET /exhibitions/:slug",
+                  "Select the language-specific JSONB document, then concurrently fetch and attach letter metadata, artworks, and locations.",
+                  "Exhibition document with related letters, artworks, and locations."
+                ]
+              ]
+            },
+            "steps": [
+              {
+                "title": "Resolve the body language",
+                "text": "Select the requested translation when available, otherwise English, within the same query. Body excerpt phrases use that same language."
+              },
+              {
+                "title": "Aggregate within one query",
+                "text": "Use a LATERAL subquery and json_agg for each collection: sketches, people, artworks in progress, body references, and glossary. Aggregating each collection prevents row multiplication and keeps retrieval to one connection and one round trip."
+              },
+              {
+                "title": "Shape the response in SQL",
+                "text": "Group references by note_number and deduplicate artworks in SQL. Exclude original_text from the selection because the response does not use it."
+              }
+            ]
+          },
+          {
+            "id": "reading-interface",
+            "rich": true,
+            "label": "READING INTERFACE",
+            "title": "Body marker implementation",
+            "text": "On entry, GET /letters/:id returns the body, references, glossary, and sketches together. A tap resolves an identifier against this loaded data and presents a card. Images are loaded separately from CloudFront.",
+            "pending": "",
+            "markerGuide": {
+              "id": "lettrd-marker",
+              "title": "Letter body markers",
+              "headers": [
+                "Marker",
+                "Syntax",
+                "Role",
+                "Screen example"
+              ],
+              "rows": [
+                {
+                  "key": "ref",
+                  "badge": "A",
+                  "format": "[ref 12: phrase]",
+                  "role": "Artwork mentioned in the body",
+                  "preview": "a painting mentioned in the letter",
+                  "target": "ref"
+                },
+                {
+                  "key": "gloss",
+                  "badge": "B",
+                  "format": "[gloss 3: phrase]",
+                  "role": "Person or place annotation",
+                  "preview": "a person or place",
+                  "target": "gloss"
+                },
+                {
+                  "key": "sketch",
+                  "badge": "C",
+                  "format": "[sketch A]",
+                  "role": "Position of a sketch inside a letter",
+                  "preview": "Sketch inserted at this point",
+                  "target": "sketch"
+                },
+                {
+                  "key": "copy",
+                  "badge": "D",
+                  "format": "[copy 1: title | author]…[/copy 1]",
+                  "role": "A poem or text copied by Van Gogh",
+                  "preview": "Copied text · title / author",
+                  "target": "copy-quote"
+                },
+                {
+                  "key": "quote",
+                  "badge": "E",
+                  "format": "[quote 1: source]…[/quote 1]",
+                  "role": "A passage quoted from another text",
+                  "preview": "Quoted passage · source",
+                  "target": "copy-quote"
+                }
+              ],
+              "captures": [
+                {
+                  "id": "ref",
+                  "keys": [
+                    "ref"
+                  ],
+                  "screenshots": [
+                    {
+                      "src": "assets/images/lettrd/markers/IMG_6094.jpg",
+                      "caption": "Referenced artwork card and its inline links."
+                    }
+                  ]
+                },
+                {
+                  "id": "gloss",
+                  "keys": [
+                    "gloss"
+                  ],
+                  "screenshots": [
+                    {
+                      "src": "assets/images/lettrd/markers/IMG_6097.jpg",
+                      "caption": "Inline glossary links in the letter body."
+                    },
+                    {
+                      "src": "assets/images/lettrd/markers/IMG_6096.jpg",
+                      "caption": "The person card opened from a glossary link."
+                    }
+                  ]
+                },
+                {
+                  "id": "sketch",
+                  "keys": [
+                    "sketch"
+                  ],
+                  "screenshots": [
+                    {
+                      "src": "assets/images/lettrd/markers/IMG_6095.jpg",
+                      "caption": "A letter sketch rendered at its block marker."
+                    }
+                  ]
+                },
+                {
+                  "id": "copy-quote",
+                  "keys": [
+                    "quote",
+                    "copy"
+                  ],
+                  "screenshots": [
+                    {
+                      "src": "assets/images/lettrd/markers/IMG_6098.jpg",
+                      "caption": "E: quoted passage above. D: transcribed text below."
+                    }
+                  ]
+                }
+              ]
+            },
+            "implementation": {
+              "intro": "Rendering runs in two stages: split the body into blocks first, then apply inline links within text content. Inline markers use note_number to connect passages to the response data, so translated passages can move without relying on character offsets.",
+              "codeLabel": "Swift excerpts — expand to inspect",
+              "parts": [
+                {
+                  "title": "Inline markers · ref / gloss",
+                  "text": "Turn a phrase into an AttributedString link and route taps through OpenURLAction. Each text block stays in one Text view, preserving paragraph flow.",
+                  "steps": [
+                    {
+                      "title": "1. Attach a link only to a known identifier",
+                      "code": "// [ref 12: phrase] → icon + phrase + lettrd-ref://12\nif validNotes.contains(note) {\n    var titled = AttributedString(phrase)\n    titled.underlineStyle = .single\n    titled.link = URL(string: \"lettrd-ref://\\(note)\")\n    result += icon + titled\n} else {\n    result += AttributedString(phrase)\n}"
+                    },
+                    {
+                      "title": "2. Render the attributed text",
+                      "code": "Text(ReferenceMarkup.attributed(\n    text,\n    references: letter.references,\n    glossary: letter.glossary\n))"
+                    },
+                    {
+                      "title": "3. Resolve the tap using loaded arrays",
+                      "code": " .environment(\\.openURL, OpenURLAction { url in\n    if url.scheme == \"lettrd-ref\",\n       let note = Int(url.host ?? \"\") {\n        activeReference = letter.references.first {\n            $0.noteNumber == note\n        }\n        return .handled\n    }\n    if url.scheme == \"lettrd-gloss\",\n       let note = Int(url.host ?? \"\") {\n        activeGlossary = letter.glossary.first {\n            $0.noteNumber == note\n        }\n        return .handled\n    }\n    return .systemAction\n})\n.overlay {\n    if let ref = activeReference {\n        ReferenceFloatingCard(reference: ref)\n    }\n}"
+                    }
+                  ],
+                  "notes": [
+                    "Unknown IDs fall back to plain text. Disabling markers preserves the passage; stripped() removes markup for previews and highlight hashing."
+                  ]
+                },
+                {
+                  "title": "Block markers · sketch / copy / quote",
+                  "text": "LetterBodyBlock.parse repeatedly finds the next marker and splits the body into typed blocks. Sketch anchors resolve against the loaded sketches; copy and quote content comes directly from the body between opening and closing tags.",
+                  "steps": [
+                    {
+                      "title": "1. Split the body into typed blocks",
+                      "code": "enum LetterBodyBlock {\n    case text(String)\n    case sketch(LetterSketch)\n    case copiedText(title: String, author: String?, content: String)\n    case quotedText(attribution: String?, content: String)\n}\n\n// [sketch A] → sketchesByAnchor[\"A\"] → .sketch\n// [copy 1: title | author]…[/copy 1] → .copiedText\n// [quote 1: source]…[/quote 1] → .quotedText\n// Text between markers → .text"
+                    },
+                    {
+                      "title": "2. Render each block with its own view",
+                      "code": "// Rendering excerpt; identifiers and other view code omitted.\nForEach(blocks) { block in\n    switch block {\n    case .text(let s):\n        Text(ReferenceMarkup.attributed(\n            s, references: letter.references,\n            glossary: letter.glossary\n        ))\n    case .sketch(let sk):\n        SketchBlockView(sketch: sk)\n    case .copiedText(let t, let a, let c):\n        CopiedTextBlockView(title: t, author: a, content: c)\n    case .quotedText(let a, let c):\n        QuotedTextBlockView(attribution: a, content: c)\n    }\n}"
+                    }
+                  ],
+                  "notes": [
+                    "sketch: the block already contains s3_key. A tap opens a full-screen image viewer; image loading uses CloudFront rather than another metadata API request.",
+                    "copy: toggles the view’s local @State isExpanded. No network request is made.",
+                    "quote: displays a quotation block with no tap action. Inline ref / gloss links inside copied or quoted text remain tappable."
+                  ]
+                }
+              ],
+              "comparison": {
+                "headers": [
+                  "Comparison",
+                  "Inline · ref / gloss",
+                  "Block · sketch / copy / quote"
+                ],
+                "rows": [
+                  [
+                    "Processing",
+                    "Attach links to an AttributedString",
+                    "Parse the body into a typed block array"
+                  ],
+                  [
+                    "Rendering",
+                    "One Text per text block",
+                    "A dedicated view for each block type"
+                  ],
+                  [
+                    "Tap handling",
+                    "Shared OpenURLAction",
+                    "Each block view handles its interaction"
+                  ],
+                  [
+                    "Data source",
+                    "references / glossary loaded on entry",
+                    "Loaded sketches; copy / quote content embedded in the body"
+                  ],
+                  [
+                    "Execution order",
+                    "Second: within text content, including copy / quote",
+                    "First: split the body into blocks"
+                  ]
+                ]
+              }
+            },
+            "keyPoint": "Tapping a marker does not call the API."
+          }
+        ]
+      },
+      {
+        "id": "private-sync",
+        "label": "PERSISTENCE, RESTORATION & SYNCHRONIZATION",
+        "title": "From Saving to Reading Again",
+        "text": "",
+        "screenshots": [],
+        "blocks": [
+          {
+            "id": "reading-state",
+            "rich": true,
+            "label": "LOCAL STATE MODELS",
+            "title": "Six User State Models and Local Persistence",
+            "text": "Lettrd has no user accounts and does not store user data on the app server. The app retains six kinds of user information, all saved to the device’s UserDefaults first.",
+            "code": {
+              "en": "public struct ReadingState: Codable, Equatable {\n    // Delivery\n    public var deliveredLetterIDs: Set<Int>            // IDs of delivered letters\n    public var segment: DeliverySegment                // Current segment: start time, delivery speed, pause state\n    public var lastDeliveredSeq: Int                   // Sequence number of the last delivered letter\n    public var lastDeliveredDate: Date?                // Arrival time of the last delivered letter\n    public var lastDeliveredEstimatedDate: Date?       // Date the last letter was written: timeline “you are here” position\n\n    // Reading\n    public var openedDatesByLetterID: [Int: Date]      // Envelope opening time for each letter\n    public var archivedDatesByLetterID: [Int: Date]    // Archive time for each letter\n}",
+              "ko": "public struct ReadingState: Codable, Equatable {\n    // 배달\n    public var deliveredLetterIDs: Set<Int>            // 도착한 편지 ID\n    public var segment: DeliverySegment                // 현재 배달 구간: 시작 시각·배달 속도·멈춤 여부\n    public var lastDeliveredSeq: Int                   // 마지막으로 도착한 편지의 순번\n    public var lastDeliveredDate: Date?                // 마지막 편지가 도착한 시각\n    public var lastDeliveredEstimatedDate: Date?       // 마지막 편지가 쓰인 날짜: 타임라인 “당신은 여기” 위치\n\n    // 읽기\n    public var openedDatesByLetterID: [Int: Date]      // 편지별 봉투를 연 시각\n    public var archivedDatesByLetterID: [Int: Date]    // 편지별 보관한 시각\n}"
+            },
+            "introTable": {
+              "title": "Six kinds of information stored on-device",
+              "headers": [
+                "Information",
+                "What it remembers",
+                "Swift type",
+                "UserDefaults key"
+              ],
+              "rows": [
+                [
+                  "Reading state",
+                  "Which letters arrived, when each was opened, and when it was archived",
+                  "ReadingState",
+                  "reading_state_v2"
+                ],
+                [
+                  "Bookmarks",
+                  "IDs of bookmarked letters",
+                  "BookmarkState",
+                  "bookmark_state"
+                ],
+                [
+                  "Labels",
+                  "Label text attached to each letter",
+                  "LetterLabelState",
+                  "letter_label_state"
+                ],
+                [
+                  "Artwork likes",
+                  "Liked artworks, their titles, and image URLs",
+                  "LikedArtworkState",
+                  "artwork_like_state"
+                ],
+                [
+                  "Highlights",
+                  "Location, color, and notes for highlighted sentences",
+                  "HighlightState",
+                  "highlight_state"
+                ],
+                [
+                  "Reading language",
+                  "Original, translation, or bilingual reading mode",
+                  "ReadingMode",
+                  "reading_mode"
+                ]
+              ]
+            },
+            "codeIntro": {
+              "title": "The largest state model: ReadingState",
+              "text": "ReadingState provides the basis for letter delivery and reading progress. Of its seven fields, five describe delivery and two record reading activity."
+            }
+          },
+          {
+            "id": "cloudkit-storage",
+            "rich": true,
+            "label": "CLOUDKIT RECORD DESIGN",
+            "title": "CloudKit Record Structure and Storage Granularity",
+            "text": "A copy of the six local state collections is kept in the user’s private CloudKit database so they follow the user across devices. CloudKit stores named records grouped into zones. Lettrd’s aggregate state uses one StateBlob record per collection; its fields are payload and updatedAt.",
+            "table": {
+              "headers": [
+                "Record component",
+                "Stored value"
+              ],
+              "rows": [
+                [
+                  "Record name",
+                  "The UserDefaults key, such as bookmark_state"
+                ],
+                [
+                  "payload",
+                  "The same JSON serialized for UserDefaults"
+                ],
+                [
+                  "updatedAt",
+                  "The last local save time on that device"
+                ]
+              ]
+            },
+            "takeaways": [
+              "The payload separates the app model from the CloudKit field layout. New fields in the serialized model do not require corresponding CloudKit fields.",
+              "The private database uses the user’s iCloud storage. User data is not stored in Lettrd’s application database."
+            ],
+            "postTableText": "Regular record data is limited to approximately 1 MB. The other five collections are bounded by letter count, artwork count, or a single setting, while highlights accumulate. At an estimated 300–600 bytes each, a single aggregate approaches the limit at roughly 2,000–3,000 highlights. Size is not the only issue: when two devices upload separate edits to one aggregate record, record-level LWW can discard the other device’s changes. Moving the payload into an attached file does not change that conflict unit. Highlights therefore use one record per letter, while the five bounded collections remain aggregated.",
+            "comparisonTable": {
+              "headers": [
+                "Option",
+                "Payload size",
+                "Concurrent edits",
+                "Decision"
+              ],
+              "rows": [
+                [
+                  "One aggregate record",
+                  "Eventually reaches the record limit",
+                  "Whole-record overwrite can lose changes",
+                  "Rejected"
+                ],
+                [
+                  "CKAsset",
+                  "Moves the large payload out of regular record fields",
+                  "The whole aggregate file remains the conflict unit; a partial edit still replaces and transfers the entire file.",
+                  "Rejected: size relief does not address conflicts or whole-file transfer overhead"
+                ],
+                [
+                  "Per-letter records",
+                  "Distributes growth across letters; the per-record limit still applies",
+                  "Different letters are independent; same-letter edits still use LWW",
+                  "Selected"
+                ],
+                [
+                  "Application server database",
+                  "Could support a different storage model",
+                  "Would require server-side conflict handling",
+                  "Rejected: keep user data off the app server"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "cloudkit-sharding",
+            "rich": true,
+            "label": "PER-LETTER HIGHLIGHTS",
+            "title": "Per-Letter Highlight Records and Conflict Boundaries",
+            "text": "The default zone holds five aggregate records. In a separate Highlights zone, store one LetterHighlights record named highlight_<letterID> for each letter with highlights.",
+            "image": {
+              "src": {
+                "en": "assets/images/lettrd/cloudkit-records-en.svg",
+                "ko": "assets/images/lettrd/cloudkit-records-ko.svg"
+              },
+              "alt": "CloudKit record structure: default-zone aggregates and per-letter highlights in a separate zone",
+              "width": 1120,
+              "height": 1020
+            },
+            "takeaways": [
+              "Per-letter granularity keeps overlapping ranges within the same letter together, while unrelated letters cannot overwrite each other. Record count is bounded by the number of letters with highlights.",
+              "Only CloudKit is sharded. UserDefaults still stores a single highlight_state, so the local storage format and screen code do not need to change."
+            ]
+          },
+          {
+            "id": "highlight-restoration",
+            "rich": true,
+            "label": "SENTENCE-BASED HIGHLIGHTS",
+            "title": "Sentence-Based Highlight Rendering, Persistence, and Restoration",
+            "text": "I anchored highlights to sentences rather than character offsets. Letters can be read in multiple languages and contain annotation markers, so changing even one marker can shift a stored character position onto unrelated text. The diagram traces selecting, saving, and restoring a passage from one paragraph.",
+            "imageIntro": "I split the block text with NLTokenizer(unit: .sentence) and assign indices from 0 across the entire block. Blank lines between paragraphs also occupy indices. The English example shows indices 213–217 and highlights 215–216; the indices are block-wide rather than starting over in each paragraph.",
+            "image": {
+              "src": {
+                "en": "assets/images/lettrd/highlight-flow-en.png",
+                "ko": "assets/images/lettrd/highlight-flow-ko.png"
+              },
+              "alt": "Sentence-range selection, Highlight snapshot and hash, storage, and hash-validated restoration",
+              "width": 2280,
+              "height": 1230
+            },
+            "imageFollowup": {
+              "title": "Render rounded highlights around sentences with TextRenderer",
+              "text": "I used TextRenderer to draw rounded highlight bands around selected sentences rather than entire paragraphs, and raised the minimum deployment target to iOS 18. Each highlighted sentence carries a custom color attribute. The renderer reads the laid-out bounds of attributed text runs, paints the background bands first, and then draws the text on top.",
+              "code": {
+                "en": "// 1) Attach a custom attribute to a highlighted sentence\nvar piece = Text(seg.text)\nif let color = seg.highlight {\n    piece = piece.customAttribute(HighlightMarkAttribute(color: color))\n}\n// Apply the renderer only to paragraphs containing highlights\ntext.textRenderer(SentenceHighlightRenderer())\n\n// 2) Draw the background bands first, then the text\nstruct SentenceHighlightRenderer: TextRenderer {\n    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {\n        for line in layout {\n            for run in line {\n                guard let mark = run[HighlightMarkAttribute.self] else { continue }\n                let rect = run.typographicBounds.rect.insetBy(dx: -3, dy: -1)\n                ctx.fill(Path(roundedRect: rect, cornerRadius: 5),\n                         with: .color(mark.color.background)) // 35% opacity\n            }\n        }\n        for line in layout { ctx.draw(line) }\n    }\n}",
+                "ko": "// 1) 칠한 문장에 커스텀 속성을 붙인다\nvar piece = Text(seg.text)\nif let color = seg.highlight {\n    piece = piece.customAttribute(HighlightMarkAttribute(color: color))\n}\n// 칠한 문장이 있는 문단에만 렌더러를 적용한다\ntext.textRenderer(SentenceHighlightRenderer())\n\n// 2) 배경 띠를 먼저 그리고, 그 위에 글자를 그린다\nstruct SentenceHighlightRenderer: TextRenderer {\n    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {\n        for line in layout {\n            for run in line {\n                guard let mark = run[HighlightMarkAttribute.self] else { continue }\n                let rect = run.typographicBounds.rect.insetBy(dx: -3, dy: -1)\n                ctx.fill(Path(roundedRect: rect, cornerRadius: 5),\n                         with: .color(mark.color.background)) // 불투명도 35%\n            }\n        }\n        for line in layout { ctx.draw(line) }\n    }\n}"
+              },
+              "explanation": "TextRenderer customizes drawing while retaining Text layout. I kept SwiftUI’s layout and attached the highlight rendering to the resulting runs.",
+              "steps": [
+                {
+                  "title": "Attach a rendering tag",
+                  "text": "Attach a TextAttribute-conforming value to a Text fragment with .customAttribute(). The attribute itself does not change the appearance; it is a tag the renderer can inspect."
+                },
+                {
+                  "title": "Let SwiftUI perform layout",
+                  "text": "SwiftUI determines line breaks, glyph positions, and view size using the normal Text layout. Keeping this layout preserves the existing link-tap and VoiceOver behavior."
+                },
+                {
+                  "title": "Read the laid-out runs",
+                  "text": "With .textRenderer(), SwiftUI calls draw(layout:in:) for custom drawing. Text.Layout contains Lines, and each Line contains Runs of text with shared attributes. run[HighlightMarkAttribute.self] retrieves the tag; run.typographicBounds.rect provides its laid-out rectangle."
+                },
+                {
+                  "title": "Paint backgrounds before text",
+                  "text": "Fill rounded paths in GraphicsContext first, then call ctx.draw(line) to draw the text. The first pass stays behind the glyphs."
+                }
+              ]
+            },
+            "afterRendering": {
+              "title": "Persist the selected sentence range in UserDefaults",
+              "text": "I store the selected range as a block identifier and sentence indices rather than character offsets. Instead of extracting text from the rendered Text view, I tokenize the source block with the same rules and reconstruct the selected sentences after removing markers.",
+              "swift": {
+                "en": "// Extract sentences 215–216, strip markers, and join with spaces.\nlet text = SentenceMarkup.rangeText(in: blockText, from: 215, to: 216)\n\nlet highlight = Highlight(\n    letterID: 156, language: \"en\", blockID: \"page-1\",\n    sentenceIndex: 215, endSentenceIndex: 216,\n    sentenceText: text, // Snapshot also used by the archive\n    color: .yellow,\n    note: \"Written to Theo, but it feels written to me\"\n)\n// init computes sentenceHash: the first 16 characters of SHA-256(text).\n\nhighlightState.upsert(highlight) // Replace overlapping highlights.",
+                "ko": "// 301~302번 문장을 꺼내 마커를 제거하고 공백으로 잇는다\nlet text = SentenceMarkup.rangeText(in: blockText, from: 301, to: 302)\n\nlet highlight = Highlight(\n    letterID: 156, language: \"ko\", blockID: \"page-1\",\n    sentenceIndex: 301, endSentenceIndex: 302,\n    sentenceText: text, // 보관함에서도 사용하는 원문 스냅샷\n    color: .yellow,\n    note: \"테오에게 쓴 말인데 나한테 하는 말 같다\"\n)\n// init에서 sentenceHash = SHA-256(text)의 앞 16자리\n\nhighlightState.upsert(highlight) // 겹치는 기존 형광펜을 대체한다"
+              },
+              "jsonIntro": "All letters’ highlights are serialized together under the local highlight_state key. This example shows one saved highlight. Only the CloudKit copy is split into per-letter records; local storage remains a single JSON value. Comments are explanatory and are not part of the stored JSON.",
+              "json": {
+                "en": "{\n    \"highlights\": [\n        {\n            \"id\": \"3F2A9C1E-7B44-4D0A-9E21-5C8B6A0F1D37\",             // UUID identifying the highlight for updates and deletion\n            \"letterID\": 156,                                          // Database ID 156, not letter number 155\n            \"language\": \"en\",                                         // Language of the selected sentences\n            \"blockID\": \"page-1\",                                      // Block containing the selected sentences\n            \"sentenceIndex\": 215,                                     // First sentence index in the range\n            \"endSentenceIndex\": 216,                                  // Last sentence index; equals the first for one sentence\n            // Sentence snapshot used to render the archive without a server request\n            \"sentenceText\": \"To be friends, to be brothers, to love, that opens the prison by sovereign power, by a very powerful charm. But he who doesn't have that remains in death.\",\n            \"sentenceHash\": \"ec87dab53ab6d3c2\",                       // First 16 characters of SHA-256(sentenceText), checked on reopen\n            \"color\": \"yellow\",                                        // Highlight color\n            \"note\": \"Written to Theo, but it feels written to me\",    // Optional note; field omitted when absent\n            \"createdAt\": 817906440                                    // Seconds since 2001-01-01; default JSONEncoder date representation\n        }\n    ]\n}",
+                "ko": "{\n    \"highlights\": [\n        {\n            \"id\": \"3F2A9C1E-7B44-4D0A-9E21-5C8B6A0F1D37\",    // 수정·삭제 시 항목을 식별하는 UUID\n            \"letterID\": 156,                                 // 편지 번호 155가 아닌 DB ID 156\n            \"language\": \"ko\",                                // 선택한 문장의 언어\n            \"blockID\": \"page-1\",                             // 선택한 문장이 속한 블록\n            \"sentenceIndex\": 301,                            // 범위의 시작 문장 번호\n            \"endSentenceIndex\": 302,                         // 범위의 끝 문장 번호; 단일 문장이면 시작과 같음\n            // 문장 스냅샷; 서버 요청 없이 이 값으로 보관함 표시\n            \"sentenceText\": \"친구가 되는 것, 형제가 되는 것, 사랑하는 것, 그것이 주권의 힘으로, 아주 강한 마법으로 감옥을 열어. 하지만 그것을 가지지 못한 사람은 죽음 속에 머물러.\",\n            \"sentenceHash\": \"1347bf628593b587\",              // sentenceText의 SHA-256 앞 16자리; 다시 열 때 비교\n            \"color\": \"yellow\",                               // 하이라이트 색\n            \"note\": \"테오에게 쓴 말인데 나한테 하는 말 같다\",                // 선택 메모; 없으면 필드 생략\n            \"createdAt\": 817906440                           // 2001-01-01부터 센 초; JSONEncoder 기본 날짜 표현\n        }\n    ]\n}"
+              },
+              "restoreNote": "To avoid restoring a highlight onto the wrong passage after the text changes, I validate its content before drawing it again. On reopening a letter, I select highlights for the current language and block, split the block into sentences using the same rules as when saving, remove markers, and recompute the hash of the stored sentence range. I apply the highlight only when this hash matches sentenceHash. If a revised translation changes the content, I skip the highlight in the body rather than paint unrelated text; the original passage and note remain available in the archive through the saved sentenceText snapshot."
+            }
+          },
+          {
+            "id": "cloudkit-sync-flow",
+            "rich": true,
+            "label": "CROSS-DEVICE SYNCHRONIZATION",
+            "title": "From Local Changes to Cross-Device Synchronization",
+            "text": "All six state collections follow the same local-first lifecycle: save to UserDefaults, mark the local change, push on background entry, and pull when the app opens or returns to the foreground. CloudKit uses five aggregate StateBlob records plus per-letter LetterHighlights records for highlights.",
+            "image": {
+              "src": {
+                "en": "assets/images/lettrd/cloudkit-sync-flow-en.svg",
+                "ko": "assets/images/lettrd/cloudkit-sync-flow-ko.svg"
+              },
+              "alt": "UserDefaults save, dirty record upload, CloudKit pull, and local cache refresh across devices",
+              "width": 1120,
+              "height": 710
+            },
+            "takeaways": [
+              "Mark changes locally: save updates savedAt without a network request. On background entry, push only records where savedAt is later than pushedAt. Failed uploads retain that difference and can be retried.",
+              "Apply only newer data: compare updatedAt and use record-level last-write-wins. After accepting a remote record, write it to UserDefaults and set savedAt = pushedAt so the received data is not treated as a new local change.",
+              "Refresh the interface: clear the relevant in-memory caches and notify observers through .cloudSyncApplied so the screen reads the updated local state.",
+              "Highlight deltas: fetch changes from the custom Highlights zone using a change token. Delete a letter’s record when its last highlight is removed. Different letters synchronize independently; concurrent edits to the same letter still use LWW.",
+              "This is not real-time synchronization: one device must upload in the background, and the other must open the app or enter the foreground to receive the changes."
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cache-performance",
+        "label": "CACHE & IMAGE PIPELINE",
+        "title": "Faster Screens with Data Already Fetched",
+        "text": "",
+        "blocks": [
+          {
+            "id": "reading-performance",
+            "rich": true,
+            "label": "CACHE DESIGN",
+            "title": "Cache Layers and Invalidation",
+            "text": "Server content is static per language and user progress is computed on-device, so I separated reusable content from user state and organized storage into six cache layers. A shared content version controls text freshness and invalidation.",
+            "table": {
+              "headers": [
+                "Layer",
+                "Cached data",
+                "Budget / lifetime",
+                "Implementation"
+              ],
+              "rows": [
+                [
+                  "CloudFront (CDN)",
+                  "Original artwork and sketch images",
+                  "Immutable for one year; replace content with a new key",
+                  "Private S3 + CloudFront OAC"
+                ],
+                [
+                  "URLCache",
+                  "HTTP image responses",
+                  "64 MB memory (cleared on app termination); 512 MB disk (retained across launches)",
+                  "LettrdApp.swift"
+                ],
+                [
+                  "DecodedImageCache (NSCache)",
+                  "Bitmaps decoded at display size",
+                  "64 MB memory. Cleared on app termination; iOS may also evict entries under memory pressure while the app runs.",
+                  "DownsampledAsyncImage.swift"
+                ],
+                [
+                  "ContentCache (actor)",
+                  "Periods, letter metadata, timelines, exhibition lists and documents",
+                  "Memory, no configured limit. Cleared on app termination; during execution, explicitly cleared only when the content version or language changes.",
+                  "ContentCache.swift"
+                ],
+                [
+                  "LetterDiskCache",
+                  "Full letter JSON: body, markers, glossary, image keys",
+                  "LRU target: 30 letters; content-version invalidation with a 30-day fallback",
+                  "LetterDiskCache.swift"
+                ],
+                [
+                  "UserDefaults",
+                  "Delivery schedule, rules, and content version stamp",
+                  "Reuse when the version stamp is unchanged",
+                  "DeliveryClient.swift · AppFeature.swift"
+                ]
+              ]
+            },
+            "postTableText": "Reading progress and highlights are not counted as caches: they are the user’s original data, persisted locally and synchronized through CloudKit. Cache eviction or content invalidation must not delete them.",
+            "subsections": [
+              {
+                "code": {
+                  "en": "actor ContentCache {\n    private var timelines: [String: PeriodTimeline] = [:]                               // Completed results\n    private var timelinesInFlight: [String: Task<PeriodTimeline, Error>] = [:]          // In-flight Task per key\n\n    func timeline(\n        slug: String,\n        lang: String,\n        fetch: @escaping @Sendable () async throws -> PeriodTimeline\n    ) async throws -> PeriodTimeline {\n        let key = \"\\(slug)#\\(lang)\"\n        if let cached = timelines[key] { return cached }                                // ① Return a cached result immediately\n        if let inFlight = timelinesInFlight[key] { return try await inFlight.value }    // ② Await the existing Task if already fetching\n        let task = Task { try await fetch() }                                           // ③ Only the first caller starts a request\n        timelinesInFlight[key] = task                                                   // Register immediately\n        defer { timelinesInFlight[key] = nil }                                          // Remove on completion, including failure\n        let fresh = try await task.value\n        timelines[key] = fresh\n        return fresh\n    }\n}",
+                  "ko": "actor ContentCache {\n    private var timelines: [String: PeriodTimeline] = [:]                               // 완성된 결과\n    private var timelinesInFlight: [String: Task<PeriodTimeline, Error>] = [:]          // 키별 진행 중 Task\n\n    func timeline(\n        slug: String,\n        lang: String,\n        fetch: @escaping @Sendable () async throws -> PeriodTimeline\n    ) async throws -> PeriodTimeline {\n        let key = \"\\(slug)#\\(lang)\"\n        if let cached = timelines[key] { return cached }                                // ① 캐시에 있으면 바로 반환\n        if let inFlight = timelinesInFlight[key] { return try await inFlight.value }    // ② 받는 중이면 그 Task를 기다림\n        let task = Task { try await fetch() }                                           // ③ 첫 호출자만 요청 시작\n        timelinesInFlight[key] = task                                                   // 시작하자마자 등록\n        defer { timelinesInFlight[key] = nil }                                          // 끝나면 실패해도 등록 해제\n        let fresh = try await task.value\n        timelines[key] = fresh\n        return fresh\n    }\n}"
+                },
+                "text": "Before the first response arrives, a cache lookup alone cannot prevent duplicates. The actor holds an in-flight Task for each key: the first caller starts the request, and later callers await the same Task. This applies across cached resource types.",
+                "title": "Coalescing Concurrent Requests"
+              },
+              {
+                "title": "Invalidate content caches with one server version",
+                "text": "A cached letter contains translations, markers, and glossary entries, so a server-side correction must reach devices that have already cached it. I use one content_version value to invalidate content caches without invalidating user-created data.",
+                "steps": [
+                  {
+                    "title": "Advance the server version",
+                    "text": "Statement-level triggers on 28 content tables advance content_version. A batch insert such as 73 rows fires the statement trigger once."
+                  },
+                  {
+                    "title": "Check on foreground entry",
+                    "text": "Call GET /content-version when the app returns to the foreground and compare with the saved value."
+                  },
+                  {
+                    "title": "Reuse or invalidate",
+                    "text": "Reuse caches when equal. Otherwise call ContentCache.invalidateAll(), clear the letter disk cache, and reload content held by the screen. With no saved version on first launch, there is no old cache to discard."
+                  }
+                ],
+                "takeaways": [
+                  "Images use new immutable keys when replaced, rather than invalidating the old image URL. User-created state is source data and stays outside content invalidation.",
+                  "Delivery schedules and rules remain in UserDefaults with a {content_version}#{reviewed boundary} stamp. If the stamp is unchanged, reuse them; if the server cannot be reached, delivery continues using the saved values.",
+                  "The same endpoint also returns the reviewed boundary, minimum app version, delivery rules, and image CDN address, providing one entry point for invalidation and remote configuration."
+                ]
+              }
+            ]
+          },
+          {
+            "id": "image-loading",
+            "rich": true,
+            "label": "IMAGE PIPELINE",
+            "title": "Image Loading Optimization",
+            "text": "I optimized image transfer, decoding, and prefetching separately so the app can reuse downloaded responses while preparing bitmaps at the size needed by the screen.",
+            "subsections": [
+              {
+                "title": "Separate HTTP image reuse from display-size bitmap decoding",
+                "text": "Image responses are commonly 1–3 MB, while a decoded full-resolution bitmap costs far more. I therefore cache compressed HTTP responses separately from decoded display-size bitmaps, keeping image transfer off the API server and decode work off the scrolling path.",
+                "takeaways": [
+                  "CDN policy: serve private S3 objects through CloudFront OAC with Cache-Control: public, max-age=31536000, immutable. Content under a key is not changed; replacements receive a new key, so image traffic does not pass through EC2.",
+                  "HTTP cache: configure URLCache.shared at launch with 64 MB memory and 512 MB disk. Image loaders use URLSession.shared and share the policy. At 2 MB per image, disk capacity is roughly 250 images by calculation; eviction and actual response sizes affect retention.",
+                  "Downsample at decode time: DownsampledAsyncImage uses ImageIO CGImageSourceCreateThumbnailAtIndex to decode directly at the display pixel size. kCGImageSourceShouldCacheImmediately completes decoding in the background before display.",
+                  "Decoded bitmap reuse: cache by (URL, pixel size) in NSCache with the actual byte size as its cost and a 64 MB budget. Views release bitmap references when they disappear. The cache is evictable, so this is a budget rather than a guaranteed hard process-memory limit.",
+                  "One image task per key: an actor coalesces download and decode for concurrent views. The task is independent of a single requesting view, so it can finish and populate the cache even when that view disappears. The sketch zoom screen keeps AsyncImage where original quality is needed."
+                ],
+                "comparison": [
+                  {
+                    "title": "Full-size RGBA bitmap",
+                    "text": "2400 × 3000 × 4 bytes. This is a pixel-storage calculation, not a measured app memory peak.",
+                    "tag": "Calculated: 28.8 MB"
+                  },
+                  {
+                    "title": "150 pt thumbnail at @3x",
+                    "text": "A 450-pixel maximum dimension gives 360 × 450 × 4 bytes: roughly 1/44 of the source bitmap.",
+                    "tag": "Calculated: 0.648 MB · ~44× smaller"
+                  }
+                ]
+              },
+              {
+                "title": "Prefetch only the next letter and the sketches it will show",
+                "text": "To avoid an image placeholder after opening the front envelope, I prefetch that letter’s full response and warm URLCache with its sketch URLs through ImagePrefetcher. Prefetch is limited to images the reader will necessarily see; a failed prefetch does not block the normal loader from retrying.",
+                "takeaways": [
+                  "Group prefetch work by letter. When the front envelope changes, cancel(except:) stops irrelevant image downloads, and TCA cancelInFlight cancels the previous letter-detail prefetch.",
+                  "When a fresh letter disk entry exists, prefetch uses it without a detail API call. Cached sketches can be reused on opening, while rapidly moving through envelopes does not leave downloads for old letters running."
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "testing",
+        "label": "TESTING & VALIDATION",
+        "title": "Testing State Changes Without Waiting for Time to Pass",
+        "text": "",
+        "blocks": [
+          {
+            "id": "testing-overview",
+            "rich": true,
+            "hideHeading": true,
+            "label": "",
+            "title": "",
+            "text": "I treat time as an injected input so delivery rules and asynchronous UI transitions can be verified without waiting for days or real animation delays. Calculation is tested as a pure function; integration and reducer behavior are tested with controlled dependencies, TestStore, and TestClock.",
+            "table": {
+              "headers": [
+                "Target",
+                "Time control",
+                "Scope",
+                "Test suite"
+              ],
+              "rows": [
+                [
+                  "Delivery calculation",
+                  "now: Date",
+                  "16 pure-function tests",
+                  "DeliveryScheduleTests"
+                ],
+                [
+                  "Delivery engine",
+                  "now: () -> Date",
+                  "12 integration tests",
+                  "DeliveryClientTests"
+                ],
+                [
+                  "Pause / resume reducer",
+                  "Injected delivery engine",
+                  "2 TestStore tests",
+                  "TimelineDeliveryTests"
+                ],
+                [
+                  "Envelope animation",
+                  "continuousClock → TestClock",
+                  "12 TestStore tests",
+                  "InboxFeatureTests"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "delivery-tests",
+            "rich": true,
+            "label": "DELIVERY VERIFICATION",
+            "title": "Reproduce weeks of delivery behavior with state and a date",
+            "text": "The unopened-letter cap, pause/resume, and delivery speed changes depend on elapsed time. I kept scheduling independent of running timers: DeliverySchedule.plan receives the schedule, rules, current segment, delivery history, release times, and now, then returns one DeliveryPlan used by notifications, inbox, and timeline.",
+            "subsections": [
+              {
+                "title": "Pure-function tests: advance the date input",
+                "text": "Sixteen tests construct state and dates directly. The example checks that two weeks away produces only three unopened arrivals with the expected timestamps. No real-time wait is involved.",
+                "code": {
+                  "en": "// After two weeks away, unopened letters cap at three\n@Test(\"After two weeks away, unopened letters cap at three\")\nfunc capAfterTwoWeeks() {\n    let plan = DeliverySchedule.plan(\n        table: table(20), rules: .builtIn, segment: segment(),\n        lastDeliveredSeq: 1, lastDeliveredDate: t0, releaseDates: [t0],\n        now: t0.addingTimeInterval(14 * day) // Move only the date input two weeks forward\n    )\n    #expect(plan.arrived.map(\\.entry.seq) == [2, 3, 4])\n    #expect(plan.arrived.map(\\.date) == [\n        t0 + 8 * hour, t0 + 16 * hour, t0 + 24 * hour\n    ])\n}",
+                  "ko": "// 2주 동안 앱을 안 열어도 안 연 편지는 3통까지만 쌓인다\n@Test(\"After two weeks away, unopened letters cap at three\")\nfunc capAfterTwoWeeks() {\n    let plan = DeliverySchedule.plan(\n        table: table(20), rules: .builtIn, segment: segment(),\n        lastDeliveredSeq: 1, lastDeliveredDate: t0, releaseDates: [t0],\n        now: t0.addingTimeInterval(14 * day) // 날짜 값만 2주 뒤로 이동\n    )\n    #expect(plan.arrived.map(\\.entry.seq) == [2, 3, 4])\n    #expect(plan.arrived.map(\\.date) == [\n        t0 + 8 * hour, t0 + 16 * hour, t0 + 24 * hour\n    ])\n}"
+                },
+                "takeaways": [
+                  "Pause/resume and speed changes start a new segment at the change time rather than replaying paused deliveries or recalculating already delivered letters.",
+                  "Opening or archiving a letter restarts the next wait from that time. Cases also cover negative date intervals, duplicate or missing sequence values, and the end of the schedule."
+                ]
+              },
+              {
+                "title": "Engine integration: inject storage, notifications, server, and clock",
+                "text": "Twelve tests run the real delivery engine with in-memory storage, a notification recorder, server substitutes, and a mutable now value. This verifies persisted state and scheduled notifications as well as calculated arrivals.",
+                "code": {
+                  "en": "// Pausing leaves zero notifications and nothing arrives as time passes\n@Test(\"Pausing leaves zero notifications and nothing arrives as time passes\")\nfunc pauseSchedulesNothing() async {\n    let h = Harness(table: table(10))\n    await h.client.begin(101, nil, .standard)\n    await h.client.setPaused(true)\n    #expect(h.lastScheduled.isEmpty)\n\n    h.now = t0 + 10 * day // Advance the injected clock by ten days\n    #expect(await h.client.refresh().isEmpty)\n}",
+                  "ko": "// 멈추면 알림은 0개, 시간이 지나도 도착하지 않는다\n@Test(\"Pausing leaves zero notifications and nothing arrives as time passes\")\nfunc pauseSchedulesNothing() async {\n    let h = Harness(table: table(10))\n    await h.client.begin(101, nil, .standard)\n    await h.client.setPaused(true)\n    #expect(h.lastScheduled.isEmpty)\n\n    h.now = t0 + 10 * day // 주입한 시계만 열흘 뒤로 이동\n    #expect(await h.client.refresh().isEmpty)\n}"
+                },
+                "takeaways": [
+                  "Verify that pausing clears notifications, resuming reschedules from the resume time, and a schedule extension after a 20-day stop at the reviewed boundary does not deliver a backlog at once.",
+                  "When remote rules or schedule loading fails, verify that delivery continues with the saved copy."
+                ]
+              },
+              {
+                "title": "Reducer integration: pause actions reach the engine",
+                "text": "Two TimelineDeliveryTests inject the real engine through deliveryClient, with a fixed clock and in-memory storage. They trace a pause/resume action from the timeline reducer through engine state to notification records. The 30 delivery-related tests run without disk, network, or waiting for real time."
+              }
+            ]
+          },
+          {
+            "id": "animation-tests",
+            "rich": true,
+            "label": "ASYNC REDUCER VERIFICATION",
+            "title": "Verify animation boundaries and cancellation with TestClock",
+            "text": "Envelope opening combines a 0.65-second delay, a further 0.5-second transition, a letter fetch, and cancellation if the user closes it midway. I inject continuousClock instead of calling Task.sleep directly and give phase-transition effects a cancellation ID.",
+            "code": {
+              "en": "@Dependency(\\.continuousClock) var clock\n\ncase .separationStarted:\n    state.envelopePhase = .separating\n    return .run { send in\n        try await clock.sleep(for: .seconds(0.5))\n        await send(.letterUnfoldStarted)\n    }\n    .cancellable(id: CancelID.phaseTransition)",
+              "ko": "@Dependency(\\.continuousClock) var clock\n\ncase .separationStarted:\n    state.envelopePhase = .separating\n    return .run { send in\n        try await clock.sleep(for: .seconds(0.5))\n        await send(.letterUnfoldStarted)\n    }\n    .cancellable(id: CancelID.phaseTransition)"
+            },
+            "subsections": [
+              {
+                "title": "Advance to the transition boundary explicitly",
+                "text": "In tests, TestClock replaces the live clock. I advance to 0.64 seconds, then add 0.01 seconds to reach separation, and a further 0.5 seconds to reach unfolding. The code is an excerpt; the fullLetterLoaded state assertions are omitted.",
+                "code": {
+                  "en": "// Opening an envelope records it as read and unfolds through the 0.65s and 0.5s phases while the letter loads\n@Test(\"Opening an envelope records it as read and unfolds through the 0.65s and 0.5s phases while the letter loads\")\nfunc openingRunsPhasesOnTheClock() async {\n    await store.send(.envelopeTapped) {\n        $0.envelopePhase = .opening\n        $0.isCurrentLetterOpened = true\n        $0.isLoadingFullLetter = true\n    }\n    await store.receive(\\.fullLetterLoaded.success) { ... }\n\n    await clock.advance(by: .seconds(0.64)) // No phase transition yet\n    await clock.advance(by: .seconds(0.01))\n    await store.receive(\\.separationStarted) {\n        $0.envelopePhase = .separating\n    }\n    await clock.advance(by: .seconds(0.5))\n    await store.receive(\\.letterUnfoldStarted) {\n        $0.envelopePhase = .unfolded\n    }\n}",
+                  "ko": "// 봉투를 열면 읽음으로 기록하고, 전문을 받는 동안 0.65초·0.5초 단계를 지나 펼쳐진다\n@Test(\"Opening an envelope records it as read and unfolds through the 0.65s and 0.5s phases while the letter loads\")\nfunc openingRunsPhasesOnTheClock() async {\n    await store.send(.envelopeTapped) {\n        $0.envelopePhase = .opening\n        $0.isCurrentLetterOpened = true\n        $0.isLoadingFullLetter = true\n    }\n    await store.receive(\\.fullLetterLoaded.success) { ... }\n\n    await clock.advance(by: .seconds(0.64)) // 아직 다음 단계가 오지 않음\n    await clock.advance(by: .seconds(0.01))\n    await store.receive(\\.separationStarted) {\n        $0.envelopePhase = .separating\n    }\n    await clock.advance(by: .seconds(0.5))\n    await store.receive(\\.letterUnfoldStarted) {\n        $0.envelopePhase = .unfolded\n    }\n}"
+                },
+                "takeaways": [
+                  "Boundary: no separation action at 0.64 seconds; the expected action and state arrive at 0.65 seconds.",
+                  "Cancellation: close during opening, then advance five seconds. TestStore fails if an unhandled delayed action remains, exposing a missing timer cancellation.",
+                  "State assertions: TestStore checks the state changes associated with each action, including unintended side effects such as a stale bookmark indicator."
+                ]
+              }
+            ],
+            "table": {
+              "headers": [
+                "Dependency",
+                "Application implementation",
+                "Test implementation"
+              ],
+              "rows": [
+                [
+                  "continuousClock",
+                  "Live clock",
+                  "TestClock"
+                ],
+                [
+                  "readingStateClient",
+                  "UserDefaults + iCloud",
+                  "In-memory store"
+                ],
+                [
+                  "bookmarkStateClient",
+                  "UserDefaults",
+                  "In-memory store"
+                ],
+                [
+                  "deliveryClient",
+                  "Delivery engine",
+                  "Call-counting test double"
+                ],
+                [
+                  "letterRepositoryClient",
+                  "Server API + cache",
+                  "Immediate repository test double"
+                ]
+              ]
+            },
+            "postTableText": "The 12 InboxFeatureTests cover opening and closing envelopes, swiping and returning to a previous envelope, archiving from detail, archiving all letters, and loading failure. The source document reports approximately 0.13 seconds for this 12-test suite on an iOS 18 simulator; this is not a timing for the entire app test suite."
+          },
+          {
+            "id": "testing-design",
+            "rich": true,
+            "label": "DESIGN RESPONSIBILITY",
+            "title": "Pure functions for calculation; TestStore for effects and state",
+            "text": "The ability to reproduce delivery from a date comes from the pure-function design, not from TCA itself. I use TCA’s dependency system to substitute clocks, storage, notifications, and server clients while keeping the reducer and engine under test. TestStore and TestClock then verify which action arrives at a given time and exactly how the state changes."
+          }
+        ]
+      }
+    ],
+    "isPlaceholder": true,
+    "icon": "assets/images/lettrd/app-icon.png",
+    "techStack": [
+      "Swift",
+      "SwiftUI",
+      "TCA",
+      "Swift Concurrency",
+      "Tuist",
+      "SPM Modularization",
+      "UserNotifications",
+      "Localization",
+      "Swift Testing",
+      "Node.js",
+      "Express",
+      "PostgreSQL"
+    ]
+  },
+  {
+    "id": "app-3",
+    "title": "ChangeHero",
+    "tone": "sand",
+    "symbol": "⌘",
+    "summary": "A learning game that displays coins and banknotes from different countries in accurate relative sizes and guides users through an eight-stage learning path to practice money calculations and making change in everyday scenarios.",
+    "appStore": "https://apps.apple.com/us/app/changehero/id6749336103",
+    "github": null,
+    "screenshots": [],
+    "sections": [
+      {
+        "id": "architecture",
+        "label": "PACKS & MODULES",
+        "title": "From Currency Data to an Extensible Architecture",
+        "text": "",
+        "blocks": [
+          {
+            "id": "project-scope",
+            "rich": true,
+            "label": "",
+            "title": "",
+            "text": "I built an eight-stage money-practice game with currency guides showing both sides, relative size, and background information for coins and banknotes. It supports GBP, EUR, USD, KRW, and JPY in six languages, on iPhone and iPad. Progress continues across devices through iCloud.",
+            "hideHeading": true,
+            "table": {
+              "headers": [
+                "Scope",
+                "Implementation scale"
+              ],
+              "rows": [
+                [
+                  "Swift",
+                  "Approximately 13,300 lines"
+                ],
+                [
+                  "Local packages",
+                  "9 SPM packages / 16 modules"
+                ],
+                [
+                  "Currency packs",
+                  "7 packs: 5 released, 2 awaiting permission"
+                ],
+                [
+                  "Supported languages / devices",
+                  "6 languages / iPhone and iPad"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "currency-packs",
+            "rich": true,
+            "label": "CURRENCY PACKS",
+            "title": "Add currencies by adding data, not rewriting screens",
+            "text": "Version 1.2 hardcoded GBP across types, cash lists, and tutorials. Adding a currency touched the game, tutorial, badges, and picker. I moved the data, loader, and assets into CurrencyKit as Bundle.module resources so features access currency content through one public API.",
+            "table": {
+              "headers": [
+                "Pack files",
+                "Used by"
+              ],
+              "rows": [
+                [
+                  "currency.json",
+                  "Currency names, symbols, release status, and design variants"
+                ],
+                [
+                  "cash.json",
+                  "Wallet and guide: denominations, images, and physical dimensions"
+                ],
+                [
+                  "products.json · levelProblemSets.json",
+                  "Products and game problems"
+                ],
+                [
+                  "coinDetail.json · noteDetail.json · funFact.json",
+                  "Coin / banknote guide and background information"
+                ],
+                [
+                  "badge.json",
+                  "Badge definitions"
+                ]
+              ]
+            },
+            "takeaways": [
+              "CurrencyLoader discovers subfolders under Data/Packs/<code>/ rather than relying on a currency list in code. All packs share Data/Common/levelStructure.json for the eight-stage curriculum.",
+              "ContentLocalizer resolves pack text at load time. Six-language expansion uses Localization/<language>.json, with roughly 1,000 entries per language."
+            ],
+            "comparisonTable": {
+              "headers": [
+                "Extension",
+                "Required changes"
+              ],
+              "rows": [
+                [
+                  "EUR → USD / KRW / JPY → THB",
+                  "Pack folder and asset catalog"
+                ],
+                [
+                  "Six languages",
+                  "One localization JSON per language"
+                ],
+                [
+                  "On the Move problem type",
+                  "Add kind: ride and route data to products; apply across five currencies"
+                ],
+                [
+                  "National-side coin designs",
+                  "Update coinDesignVariants in currency.json"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "module-boundaries",
+            "rich": true,
+            "label": "MODULE BOUNDARIES",
+            "title": "Keep SDK implementations outside feature modules",
+            "text": "I split the code into local SPM packages and used TCA for feature state. Feature modules depend on closure-based client interfaces rather than SDK implementations; the App target installs live clients and presents AppView().",
+            "image": {
+              "src": {
+                "en": "assets/images/changehero/module-dependency-en.svg",
+                "ko": "assets/images/changehero/module-dependency-ko.png"
+              },
+              "alt": "ChangeHero module dependencies: features, domains, client interfaces, and SDK implementations",
+              "width": 1200,
+              "height": 1000
+            },
+            "table": {
+              "headers": [
+                "Layer",
+                "Modules",
+                "Responsibility"
+              ],
+              "rows": [
+                [
+                  "App",
+                  "ChangeHeroApp",
+                  "Initialize SDKs and install live clients"
+                ],
+                [
+                  "Features",
+                  "AppFeature · GameFeature · HomeFeature · TutorialFeature · SettingsFeature · DeveloperToolsFeature · AppCore",
+                  "Reducers and views; AppFeature composes features"
+                ],
+                [
+                  "Domain / services",
+                  "LevelsFeature · BadgesFeature · CurrencyKit · Clients · AdService · PurchaseService",
+                  "Progress, badges, pack data, interfaces, and SDK wrappers"
+                ],
+                [
+                  "Foundation",
+                  "CoreModels · CHDesignSystem",
+                  "No package dependencies"
+                ],
+                [
+                  "Live implementation",
+                  "ClientsLive",
+                  "App-only SDK implementation wiring"
+                ]
+              ]
+            },
+            "takeaways": [
+              "Feature modules do not import one another. Shared policies, layout values, state keys, and cash buttons live in AppCore; AppView is the package’s public entry point.",
+              "Advertising, purchases, analytics, Game Center, and ATT all use Clients interfaces. Tests and previews substitute testValue implementations rather than linking SDK behavior into reducers.",
+              "Policies such as MonetizationPolicy, AdFrequencyPolicy, and NoteDisplayPolicy are centralized in AppCore/Policies. Cross-service wiring, such as disabling ads after an ad-removal purchase, is centralized in ClientsLive’s LiveServices.start()."
+            ],
+            "subsections": [
+              {
+                "title": "Issues exposed by modularization and how I resolved them",
+                "text": "Separating packages exposed resource duplication, undeclared imports, and cycles that the monolithic build had hidden.",
+                "table": {
+                  "headers": [
+                    "Issue",
+                    "Resolution"
+                  ],
+                  "rows": [
+                    [
+                      "App size grew by approximately 116 MB because package folders were copied in addition to Bundle.module resources.",
+                      "Remove the duplicate copy phase in 1.5.0."
+                    ],
+                    [
+                      "UI strings in packages were not found through the app’s catalog.",
+                      "Register strings manually in the app catalog; per-package catalogs remain a limitation."
+                    ],
+                    [
+                      "swift test failed because CurrencyKit uses UIKit.",
+                      "Run xcodebuild test on an iOS simulator."
+                    ],
+                    [
+                      "Module separation exposed missing imports and undeclared dependencies.",
+                      "Declare imports per file and dependencies in the package that uses them; remove unused dependencies and CorePersistence."
+                    ],
+                    [
+                      "Clients and AdService formed a cycle through AdContext.",
+                      "Move AdContext to dependency-free CoreModels."
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "state-flow",
+        "label": "STATE MANAGEMENT",
+        "title": "From View State to Predictable Game Flow",
+        "text": "",
+        "blocks": [
+          {
+            "id": "tca-choice",
+            "rich": true,
+            "label": "STATE & EFFECTS",
+            "title": "One state flow for gameplay, ads, and result sheets",
+            "text": "I first used a small TCA reducer to fix the ordering of result modals after an interstitial ad. Game state still lived in the view, leaving two sources of state and uncancelled tasks. Before migration, GameView had 673 lines, 22 @State properties, and 20 direct singleton calls. I expanded the reducer approach because the bugs involved effect lifetimes and cancellation, not just where code was stored.",
+            "table": {
+              "headers": [
+                "Criterion",
+                "Existing structure",
+                "MVVM",
+                "TCA"
+              ],
+              "rows": [
+                [
+                  "Separate logic from views",
+                  "Not separated",
+                  "Supported",
+                  "Supported"
+                ],
+                [
+                  "Cancel asynchronous work",
+                  "Not coordinated",
+                  "Custom implementation",
+                  "cancellable(id:)"
+                ],
+                [
+                  "Child-to-parent requests",
+                  "No shared route",
+                  "Custom design",
+                  "Delegate actions"
+                ],
+                [
+                  "Global shared state",
+                  "Singletons",
+                  "Custom design",
+                  "@Shared"
+                ],
+                [
+                  "Already validated in this codebase",
+                  "—",
+                  "Not yet",
+                  "Ad-to-modal reducer"
+                ]
+              ]
+            },
+            "takeaways": [
+              "I migrated Settings as a pilot, then Home, Tutorial, Game, and the root AppFeature while keeping a working build at each step. The final migration commit added 511 lines and removed 827.",
+              "Use @Shared only for genuinely global values: premium and ad-removal status, selected currency, level progress, and badges. Children emit facts through delegate actions; AppFeature handles cross-feature navigation and persistence.",
+              "Inject external clients, continuousClock, and uuid through @Dependency so tests control effects, time, and identifiers."
+            ],
+            "subsections": [
+              {
+                "title": "Remaining constraints",
+                "text": "The refactor improves boundaries but does not make every dependency injectable.",
+                "takeaways": [
+                  "Feature strings still use the app String Catalog rather than per-package catalogs.",
+                  "CurrencyLoader remains a singleton; reducer tests bypass it by placing problem sets directly in state.",
+                  "MonetizationPolicy and AdFrequencyPolicy read UserDefaults statically, so their storage dependencies cannot currently be injected."
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "answer-validation",
+        "label": "ANSWER CHECKING",
+        "title": "From Currency Values to Exact Answer Checking",
+        "text": "",
+        "blocks": [
+          {
+            "id": "money-model",
+            "rich": true,
+            "label": "EXACT MONEY ARITHMETIC",
+            "title": "Use integer money values instead of floating-point tolerances",
+            "text": "Double arithmetic made 0.1 + 0.2 differ from 0.30, requiring an abs(total − answer) < 0.01 workaround and repeated formatting round-offs. I introduced Money(cents: Int) with one integer unit equal to 1/100 of a currency unit, so correctness is a direct equality check.",
+            "code": {
+              "en": "let tenCents = Money(cents: 10)\nlet twentyCents = Money(cents: 20)\nlet totalSelected = [tenCents, twentyCents].reduce(Money.zero, +)\nlet correctAmount = Money(cents: 30)\nlet isCorrect = totalSelected == correctAmount",
+              "ko": "let tenCents = Money(cents: 10)\nlet twentyCents = Money(cents: 20)\nlet totalSelected = [tenCents, twentyCents].reduce(Money.zero, +)\nlet correctAmount = Money(cents: 30)\nlet isCorrect = totalSelected == correctAmount"
+            },
+            "takeaways": [
+              "50p is stored as 50, £3.80 as 380, and ¥1,000 as 100000. One scale covers all supported denominations, so addition and comparison do not need per-currency unit checks.",
+              "Money conforms to AdditiveArithmetic, enabling reduce(.zero, +). Pack JSON remains human-readable, such as 3.8, and is converted once when decoded. PackDataTests reject amounts with more than two decimal places.",
+              "I centralized display formatting in priceText, which produces values such as 60 and 57.25. Payment answers are the product total; change answers are amountPaid − total."
+            ]
+          },
+          {
+            "id": "answer-flow",
+            "rich": true,
+            "label": "ANSWER & RESULT FLOW",
+            "title": "Drive feedback, ads, and result sheets from reducer actions",
+            "text": "GameFeature records correctness, updates hearts, and stores the correct amount for an incorrect answer. A cancellable continuousClock effect closes feedback after 0.3 seconds. On the last problem or zero hearts, a delegate action tells AppFeature to persist progress before moving through the ad and result-sheet stages.",
+            "steps": [
+              {
+                "title": "Evaluate and record",
+                "text": "Compare totalSelected with correctAmount, record the result, and decrease hearts for an incorrect answer."
+              },
+              {
+                "title": "Persist completion",
+                "text": "Send delegate(.levelCompleted) so the parent persists progress. Control timing and IDs through injected clock and uuid dependencies."
+              },
+              {
+                "title": "Ad closure before results",
+                "text": "Present results after ad closure. For ad-removal users, send the closure event immediately so all users follow the same sequence."
+              }
+            ],
+            "postTableText": "Using the same completion route for every user resolved the result-modal ordering bug rather than creating a separate ad-free path."
+          }
+        ]
+      },
+      {
+        "id": "progress-sync",
+        "label": "CROSS-DEVICE PROGRESS",
+        "title": "Keep Learning Progress Across Devices",
+        "text": "",
+        "blocks": [
+          {
+            "id": "progress-merge",
+            "rich": true,
+            "label": "PROGRESS SYNCHRONIZATION",
+            "title": "Merge completed progress instead of replacing the latest snapshot",
+            "text": "I store per-currency progress in a LevelSnapshot: [currencyCode: LevelProgress]. Game, home, and badges share it through @Shared. LevelStorageClient writes to both UserDefaults and iCloud KVS (NSUbiquitousKeyValueStore), allowing progress to continue between iPhone and iPad under the same Apple ID.",
+            "code": {
+              "en": "LevelProgress(\n    currentLevel: max(local.currentLevel, cloud.currentLevel),\n    unlockedLevels: local.unlockedLevels.union(cloud.unlockedLevels),\n    completedLevels: local.completedLevels.union(cloud.completedLevels)\n)",
+              "ko": "LevelProgress(\n    currentLevel: max(local.currentLevel, cloud.currentLevel),\n    unlockedLevels: local.unlockedLevels.union(cloud.unlockedLevels),\n    completedLevels: local.completedLevels.union(cloud.completedLevels)\n)"
+            },
+            "table": {
+              "headers": [
+                "Sync trigger",
+                "Signal"
+              ],
+              "rows": [
+                [
+                  "Offline → online",
+                  "ConnectivityClient stream"
+                ],
+                [
+                  "Another device changes progress",
+                  "KVS external-change notification"
+                ],
+                [
+                  "App becomes active",
+                  "AppLifecycleClient"
+                ]
+              ]
+            },
+            "takeaways": [
+              "Each trigger is observed through an AsyncStream in a cancellable effect. Merge the current level with max and unlocked/completed levels with set union, per currency.",
+              "This preserves different levels completed independently on two devices, including offline play, instead of losing progress to a last-write-wins snapshot.",
+              "Skip persistence when the merged result equals the existing value, avoiding redundant writes if the three triggers arrive together."
+            ],
+            "details": {
+              "title": "Limitation: resetting progress conflicts with monotonic merging",
+              "items": [
+                "An empty reset snapshot can be merged with progress still held on another device, restoring it during the next sync. Reset remains a developer-menu function; reset propagation has not been solved by this merge policy."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "validation",
+        "label": "TESTING & CI",
+        "title": "Verify Currency Data and Game Flow Together",
+        "text": "",
+        "blocks": [
+          {
+            "id": "pack-validation",
+            "rich": true,
+            "label": "DATA VALIDATION",
+            "title": "Validate raw currency packs before the loader can hide mistakes",
+            "text": "The loader can silently discard invalid IDs or fall back to default images. I therefore made PackDataTests read raw JSON directly and discover pack folders like the loader. Parameterized @Test(arguments:) checks cover all seven packs, including newly added folders.",
+            "table": {
+              "headers": [
+                "Check",
+                "Failure prevented"
+              ],
+              "rows": [
+                [
+                  "All product IDs exist",
+                  "Missing products silently shorten a problem"
+                ],
+                [
+                  "Transfer routes connect",
+                  "Disconnected routes such as A→B followed by C→D"
+                ],
+                [
+                  "Payment exceeds the total",
+                  "Zero or negative change"
+                ],
+                [
+                  "At most two decimal places",
+                  "Rounding during integer conversion changes an answer"
+                ],
+                [
+                  "An image for every coinDesignVariants entry",
+                  "Silent fallback to a default design"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "reducer-ci",
+            "rich": true,
+            "label": "REDUCER TESTS & CI",
+            "title": "Check game effects and data changes on each pull request",
+            "text": "Features contains 12 TestStore tests and CurrencyKit contains 9 data and money tests. I inject continuousClock and uuid so action-by-action state assertions and effect handling are deterministic. GitHub Actions runs CurrencyKit tests, Features tests, and an app build for pull requests and pushes to main.",
+            "table": {
+              "headers": [
+                "Scenario",
+                "Assertion"
+              ],
+              "rows": [
+                [
+                  "10 cents + 20 cents",
+                  "Exactly matches a 0.30 payment"
+                ],
+                [
+                  "Change problem",
+                  "Correct answer equals payment minus total"
+                ],
+                [
+                  "Select the same coin twice",
+                  "Quantity increases and decreases with fixed UUIDs"
+                ],
+                [
+                  "Incorrect answer",
+                  "Decrease hearts and record the correct amount"
+                ],
+                [
+                  "Last heart / level completion",
+                  "Game-over or completion delegate, then ad closure and result sheet"
+                ],
+                [
+                  "Money unit tests",
+                  "Exact addition, 3.8→380 decoding, and display formatting"
+                ]
+              ]
+            },
+            "postTableText": "The workflow uses xcodebuild test on an iPhone simulator because CurrencyKit depends on UIKit."
+          }
+        ]
+      }
+    ],
+    "isPlaceholder": false,
+    "icon": "assets/images/changehero/app-icon.png",
+    "techStack": [
+      "Swift",
+      "SwiftUI",
+      "TCA",
+      "Swift Concurrency",
+      "Swift Package Manager",
+      "StoreKit 2",
+      "iCloud KVS",
+      "GameKit",
+      "Google Mobile Ads",
+      "Firebase Analytics",
+      "Swift Testing",
+      "GitHub Actions"
+    ]
+  }
+]

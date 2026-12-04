@@ -1,0 +1,68 @@
+{
+  "generatedAt": "2026-11-18",
+  "profile": {
+    "name": "김지혜",
+    "nameEn": "Jihye Kim",
+    "headline": "iOS Developer · Exploring Games & XR with Unity",
+    "intro": "iOS 앱을 개발·운영하고, Unity로 게임과 XR 프로젝트를 만들며 3D 공간에 대한 이해를 넓혀가는 개발자 김지혜입니다. 화면 속 인터페이스부터 현실과 연결되는 공간 경험까지, 아이디어를 실제로 사용할 수 있는 결과물로 구현하고자 합니다. 이러한 경험을 다양한 기기에서 매끄럽게 전달하기 위해, 성능과 사용성을 함께 고민하며 꾸준히 개선해 나갑니다.",
+    "email": "jaeeee9@gmail.com",
+    "github": "",
+    "links": [
+      {
+        "label": "LinkedIn",
+        "url": "https://www.linkedin.com/in/jihye-kim-1564181b4"
+      }
+    ],
+    "phone": "+82 10-6809-5412"
+  },
+  "settings": {
+    "layout": "project",
+    "accent": "#2F6FEB"
+  },
+  "skills": [
+    {
+      "name": "Unity",
+      "evidence": [
+        {
+          "text": "Rigidbody 대신 축별 BoxCast로 충돌을 해결하는 Kinematic 이동 구현",
+          "project": "1-action-platformer"
+        },
+        {
+          "text": "보드 빌더로 칸 순서·종류를 `Board.json`에 저장하고 게임 시작 시 보드 생성",
+          "project": "2-Yggdrasil"
+        }
+      ]
+    },
+    {
+      "name": "C#",
+      "evidence": [
+        {
+          "text": "`abstract` 메서드로 캐릭터별 스킬 State만 자식이 주입하는 확장 구조",
+          "project": "1-action-platformer"
+        },
+        {
+          "text": "제네릭 `DataTable<DTO, Def>`로 TSV 표 5개 읽기를 클래스 하나로 묶음",
+          "project": "2-Yggdrasil"
+        }
+      ]
+    },
+    {
+      "name": "디자인 패턴",
+      "evidence": [
+        {
+          "text": "중재자(`CombatManager`)로 피격 처리 순서를 한 곳에 모음",
+          "project": "1-action-platformer"
+        },
+        {
+          "text": "`ITileEffect`와 `TileEffectFactory`로 칸 효과 7종을 효과 클래스로 분리",
+          "project": "2-Yggdrasil"
+        }
+      ]
+    }
+  ],
+  "projects": [
+    "0-Sesi-Village",
+    "1-action-platformer",
+    "2-Yggdrasil"
+  ]
+}
