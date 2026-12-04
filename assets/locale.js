@@ -38,7 +38,7 @@ window.PFLocale = (() => {
       if (!href || href.startsWith('#')) return;
       const target=new URL(href,location.href);
       if (target.origin===location.origin && /\.html$/.test(target.pathname)) {
-        if(lang==='ko') target.searchParams.set('lang','ko');
+        target.searchParams.set('lang',lang);
         a.setAttribute('href', target.pathname+target.search+target.hash);
       }
     });
@@ -50,8 +50,7 @@ window.PFLocale = (() => {
       const select=label.querySelector('select');select.value=lang;
       select.addEventListener('change',()=>{
         const url=new URL(location.href);
-        if(select.value==='ko') url.searchParams.set('lang','ko');
-        else url.searchParams.delete('lang');
+        url.searchParams.set('lang',select.value);
         location.assign(url.href);
       });
       bar.append(label);
