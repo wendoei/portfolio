@@ -4870,5 +4870,49 @@
   [
     "Professional experience and selected work case studies",
     "실무 경험과 주요 업무 사례"
+  ],
+  [
+    "Coordinated friend cards, greetings, and navigation through explicit state and actions.",
+    "친구 카드·안부·화면 이동을 명시적인 상태와 액션으로 연결했습니다."
+  ],
+  [
+    "Extended checking in and sending emojis to home screen widgets and App Intents.",
+    "홈 화면 위젯과 App Intents까지 안부 확인과 이모지 전송을 확장했습니다."
+  ],
+  [
+    "Built a persistent outbox with retries and verified time-dependent and external-event flows.",
+    "영속 아웃박스와 재시도를 구현하고 시간·외부 이벤트에 따른 흐름을 검증했습니다."
+  ],
+  [
+    "Separated delivery rules from time and verified state changes with controlled clocks.",
+    "편지 배달 규칙을 시간에서 분리하고 제어 가능한 시계로 상태 변화를 검증했습니다."
+  ],
+  [
+    "Implemented private synchronization and sentence-based highlights with content verification before restoration.",
+    "개인 CloudKit 동기화와 문장 단위 하이라이트를 구현하고 복원 전에 문장 내용을 검증했습니다."
+  ],
+  [
+    "Combined layered caching, version-based invalidation, in-flight request sharing, and image downsampling.",
+    "계층별 캐시·버전 기반 무효화·동시 요청 합치기·이미지 다운샘플링을 적용했습니다."
+  ],
+  [
+    "Separated currency definitions from game flow to support multiple currencies and learning stages.",
+    "여러 통화와 학습 단계를 지원하도록 통화 정의와 게임 흐름을 분리했습니다."
+  ],
+  [
+    "Used integer-based money calculations and tested currency data and answer-checking rules.",
+    "정수 기반 금액 계산을 사용하고 통화 데이터와 정답 판정 규칙을 검증했습니다."
+  ],
+  [
+    "Merged learning progress across devices while retaining local progress.",
+    "로컬 진행 기록을 유지하며 기기 간 학습 진행을 병합했습니다."
+  ],
+  [
+    "View work experience",
+    "경력 상세 보기"
+  ],
+  [
+    "Project experience",
+    "프로젝트 경험"
   ]
 ]

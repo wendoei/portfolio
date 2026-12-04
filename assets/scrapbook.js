@@ -1,5 +1,10 @@
 // Presentation layer only. Original profile, project data, and print content stay intact.
 window.PFScrapbook = {
+  projectSkills(project, pf) {
+    const { esc, inline } = PF;
+    const skills = (pf.skills || []).map(skill => ({...skill, evidence:skill.evidence.filter(item => item.project === project.id)})).filter(skill => skill.evidence.length);
+    return `<section id="project-skills" class="sec project-skills"><div class="wrap"><p class="eyebrow">Project experience</p><h2>Skills through experience</h2><div class="project-skill-tags">${(project.tags || []).map(tag=>`<span>${esc(tag)}</span>`).join('')}</div>${skills.length ? `<ul class="project-skill-evidence">${skills.map(skill=>`<li><h3>${esc(skill.name)}</h3><ul>${skill.evidence.map(item=>`<li>${inline(item.text)}</li>`).join('')}</ul></li>`).join('')}</ul>` : ''}</div></section>`;
+  },
   async decorate(root, pf, projects) {
     const appsData = window.PFLocale ? PFLocale.data(await PF.loadJSON('data/apps.json')) : await PF.loadJSON('data/apps.json');
     const { esc } = PF;
@@ -13,7 +18,7 @@ window.PFScrapbook = {
       <p class="desk-note">A LITTLE SPACE FOR<br>THINGS I MAKE &amp; CARE ABOUT.</p>
       <span class="corner-note">DIGITAL WORKSPACE / PORTFOLIO</span>
       ${floatLink('float-phone', '#ios-apps', 'iOS apps', '<span class="mini-phone"><span class="phone-island"></span><span class="phone-flower">✳</span><span class="phone-caption">made for<br>every day.</span><span class="phone-home"></span></span>')}
-      ${floatLink('float-code', '#stack', 'Under the hood', '<span class="code-sticker">&lt;/&gt;</span>')}
+      ${floatLink('float-code', '#work-experience', 'Work Experience', '<span class="code-sticker">&lt;/&gt;</span>')}
       ${floatLink('float-game', '#selected-work', '3D Projects', '<span class="gamepad"><i class="dpad"></i><i class="game-button one"></i><i class="game-button two"></i><i class="game-light"></i></span>')}
       ${floatLink('float-photo', projects[0] ? detailUrl(projects[0].id) : '#selected-work', 'A work in progress', `<span class="polaroid">${projects[0]?.cover ? `<img src="${esc(PF.srcPath(projects[0].id, projects[0].cover))}" alt="" loading="eager">` : '<span>PLAY</span>'}<span>little things, built with care</span></span>`) }
       <span class="float-object float-star" aria-hidden="true"><span class="object-art paper-star">✳</span></span>
@@ -39,9 +44,12 @@ window.PFScrapbook = {
     const career = window.PFLocale ? PFLocale.data(await PF.loadJSON('content/experience.json')) : await PF.loadJSON('content/experience.json');
     const experience = document.createElement('section');
     experience.className = 'work-experience'; experience.id = 'work-experience';
-    experience.innerHTML = `<header><p class="eyebrow">Professional experience and selected work case studies</p><h3>${esc(career.title)}</h3></header><div class="career-list">${career.roles.map((role,index)=>`<article class="career-role"><div class="career-heading"><div><h4>${esc(role.company)}</h4><p class="career-position">${esc(role.role)}</p></div><p class="career-period">${esc(role.period)}</p></div><p class="career-summary">${esc(role.summary)}</p><ul>${role.bullets.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><div class="career-cases" aria-label="${esc(career.caseLabel)}">${role.cases.map((item,j)=>`<details id="work-case-${index+1}-${j+1}"><summary>${esc(item.title)}</summary><div><p>${esc(item.text)}</p><ul>${item.items.map(point=>`<li>${esc(point)}</li>`).join('')}</ul></div></details>`).join('')}</div></article>`).join('')}</div>`;
+    const selectedRole = new URL(location.href).searchParams.get('experience');
+    const roleKey = role => role.company.toLowerCase();
+    const roleDetail = career.roles.find(role => roleKey(role) === selectedRole);
+    const visibleRoles = roleDetail ? [roleDetail] : career.roles;
     experience.classList.add('sec');
-    experience.innerHTML = `<div class="wrap"><div class="career-section-heading"><p class="eyebrow">Professional experience and selected work case studies</p><h2>${esc(career.title)}</h2></div>${experience.querySelector('.career-list').outerHTML}</div>`;
+    experience.innerHTML = `<div class="wrap"><div class="career-section-heading"><p class="eyebrow">Professional experience and selected work case studies</p><h2>${esc(roleDetail ? roleDetail.company : career.title)}</h2></div><div class="career-list">${visibleRoles.map(role=>`<article class="career-role"><div class="career-heading"><div><h3>${esc(role.company)}</h3><p class="career-position">${esc(role.role)}</p></div><p class="career-period">${esc(role.period)}</p></div><p class="career-summary">${esc(role.summary)}</p>${roleDetail ? `<ul>${role.bullets.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><div class="career-cases" aria-label="${esc(career.caseLabel)}">${role.cases.map((item,j)=>`<details open id="work-case-${roleKey(role)}-${j+1}"><summary>${esc(item.title)}</summary><div><p>${esc(item.text)}</p><ul>${item.items.map(point=>`<li>${esc(point)}</li>`).join('')}</ul></div></details>`).join('')}</div>` : `<a class="career-detail-link" href="index.html?experience=${encodeURIComponent(roleKey(role))}">View work experience</a>`}</article>`).join('')}</div></div>`;
     intro?.replaceWith(experience);
     originalCover.classList.add('print-cover');
     const apps = document.createElement('section');
@@ -57,28 +65,11 @@ window.PFScrapbook = {
       const project = projects.find(p => anchor === p.id || anchor.startsWith(`${p.id}-`));
       if (project) a.href = detailUrl(project.id);
     });
-    const stack = root.querySelector('#stack');
-    root.querySelector('#glance')?.before(stack);
-    const label = root.querySelector('#stack .sec-head h2');if(label)label.textContent='경험으로 쌓은 기술';
-    // Emphasize a few existing implementation phrases; never change the source copy.
-    const emphasis = ['축별 BoxCast로 충돌을 해결', '클래스 하나로 묶음', '효과 클래스로 분리'];
-    stack?.querySelectorAll('.skill li > span').forEach(el => {
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      for (const node of nodes) {
-        const phrase = emphasis.find(text => node.textContent.includes(text));
-        if (!phrase) continue;
-        const start = node.textContent.indexOf(phrase);
-        const mark = document.createElement('span');
-        mark.className = 'proof-underline'; mark.textContent = phrase;
-        node.replaceWith(document.createTextNode(node.textContent.slice(0, start)), mark,
-          document.createTextNode(node.textContent.slice(start + phrase.length)));
-      }
-    });
+    root.querySelector('#stack')?.remove();
+    root.querySelector('#glance')?.remove();
+    root.querySelector('#contact .ct-lk')?.remove();
     const contactHead = document.createElement('h2');contactHead.className='contact-title no-print';contactHead.innerHTML="let’s build<br><em>something good.</em>";
     root.querySelector('#contact .eyebrow')?.after(contactHead);
     root.querySelector('#contact .wrap')?.insertAdjacentHTML('beforeend','<div class="footer-note no-print"><span>MADE WITH CARE, AND A LITTLE CURIOSITY.</span><a href="#cover">Back to top ＋</a></div>');
-    root.querySelector('main')?.insertAdjacentHTML('afterbegin','<div class="preview-banner no-print">DESIGN PREVIEW <span>샘플 프로필·게임 프로젝트와 임시 앱 카드로 구성한 디자인 시안입니다.</span></div>');
   }
 };

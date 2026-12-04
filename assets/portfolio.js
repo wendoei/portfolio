@@ -58,7 +58,18 @@
         const home = 'index.html#selected-work';
         root.querySelector('.top-name').href = home;
         root.querySelector('.top nav ul').innerHTML = `<li><a href="${home}">3D Projects</a></li><li><a href="index.html#work-experience">Work Experience</a></li>`;
+        root.querySelector('main').insertAdjacentHTML('beforeend', PFScrapbook.projectSkills(project, pf));
         document.title = `${project.title} · Portfolio`;
+      }
+    }
+    const requestedExperience = new URL(location.href).searchParams.get('experience');
+    if (requestedExperience) {
+      const career = root.querySelector('#work-experience');
+      if (career) {
+        root.querySelectorAll('main > *').forEach(el => { if (el !== career) el.remove(); });
+        root.querySelector('.top-name').href = 'index.html#work-experience';
+        root.querySelector('.top nav ul').innerHTML = '<li><a href="index.html#work-experience">Work Experience</a></li><li><a href="index.html#ios-apps">iOS apps</a></li>';
+        document.title = `${career.querySelector('h2').textContent} · Work Experience`;
       }
     }
     window.PFLocale?.mount();

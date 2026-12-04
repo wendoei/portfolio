@@ -625,6 +625,20 @@
       "Swift Testing",
       "Firebase",
       "Node.js"
+    ],
+    "skillsThrough": [
+      {
+        "name": "SwiftUI · TCA",
+        "text": "Coordinated friend cards, greetings, and navigation through explicit state and actions."
+      },
+      {
+        "name": "WidgetKit · App Intents",
+        "text": "Extended checking in and sending emojis to home screen widgets and App Intents."
+      },
+      {
+        "name": "Persistence · Testing",
+        "text": "Built a persistent outbox with retries and verified time-dependent and external-event flows."
+      }
     ]
   },
   {
@@ -1633,6 +1647,20 @@
       "Node.js",
       "Express",
       "PostgreSQL"
+    ],
+    "skillsThrough": [
+      {
+        "name": "State · Testing",
+        "text": "Separated delivery rules from time and verified state changes with controlled clocks."
+      },
+      {
+        "name": "CloudKit · TextRenderer",
+        "text": "Implemented private synchronization and sentence-based highlights with content verification before restoration."
+      },
+      {
+        "name": "Caching · ImageIO",
+        "text": "Combined layered caching, version-based invalidation, in-flight request sharing, and image downsampling."
+      }
     ]
   },
   {
@@ -2103,6 +2131,20 @@
       "Firebase Analytics",
       "Swift Testing",
       "GitHub Actions"
+    ],
+    "skillsThrough": [
+      {
+        "name": "Data · Architecture",
+        "text": "Separated currency definitions from game flow to support multiple currencies and learning stages."
+      },
+      {
+        "name": "Calculation · Validation",
+        "text": "Used integer-based money calculations and tested currency data and answer-checking rules."
+      },
+      {
+        "name": "iCloud KVS",
+        "text": "Merged learning progress across devices while retaining local progress."
+      }
     ]
   }
 ]
