@@ -76,7 +76,7 @@
     if (m) h = m[1].replace(/^(stack|glance)-\d+$/, '$1');
     const sn = /^s-(\d+)$/.exec(h);
     if (sn) return nth(+sn[1]);
-    return { skills: 'stack', projects: projects[0] ? `p-${projects[0].id}` : '', summary: 'glance' }[h] ?? h;
+    return { intro: 'work-experience', skills: 'stack', projects: projects[0] ? `p-${projects[0].id}` : '', summary: 'glance' }[h] ?? h;
   }
 
   function render(pf, projects) {
@@ -117,9 +117,9 @@
     // ④ 프로젝트마다 소개 + 기능 소개
     projects.forEach((p, j) => {
       const no = t('page.project-no', { no: pad2(j + 1), total });
-      out.push(projectIntro(p, no, sec, btn, printUrls));
+      out.push(projectIntro(p, no, sec, btn, printUrls).replace('class="sec', 'class="sec print-only'));
       const fe = features(p, no, sec, btn);
-      if (fe) out.push(fe);
+      if (fe) out.push(fe.replace('class="sec', 'class="sec print-only'));
     });
 
     // ⑤ 한눈에 보기(format/01 §1 프로젝트 요약 표) — 좁은 화면에서도 가로 스크롤이 없도록 표 대신 행 목록

@@ -175,3 +175,51 @@ a.float-object:hover .object-label,a.float-object:focus-visible .object-label { 
 .about .career-cases p { font-size:15px; line-height:1.75; }
 @media(max-width:600px) { .career-heading { flex-direction:column; gap:6px; } .work-experience { margin-top:30px; } }
 @media print { .career-cases details>div { display:block!important; } .career-heading { break-after:avoid; } }
+
+/* A clear landing page: introduction, career, then project lists. */
+@media screen {
+  .desk-title { top:220px; left:28%; right:8%; pointer-events:auto; }
+  .desk-title .cover-name { font:600 clamp(42px,5vw,64px)/1.1 var(--sans); letter-spacing:-.04em; margin:0 0 14px; }
+  .cover-headline { font:14px/1.7 var(--mono); color:var(--muted); margin-bottom:22px; }
+  .cover-intro { max-width:680px; }
+  .cover-intro p { font:16px/1.8 var(--sans); margin:0 0 12px; }
+  .cover-experience-link { display:inline-flex; margin-top:10px; }
+  #work-experience { margin:0; padding:80px 0; border-top:1px solid var(--line); }
+  #work-experience>.wrap { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.7fr); gap:64px; }
+  .career-section-heading h2 { font:500 56px/1.05 'Barlow Condensed',var(--sans); letter-spacing:-.025em; margin-top:18px; }
+  .career-section-heading .eyebrow { max-width:250px; line-height:1.8; }
+  .career-position { margin:0; font-size:16px; font-weight:600; }
+  .career-period { margin:0; white-space:nowrap; font:14px/1.6 var(--mono); color:var(--muted); }
+  .career-summary { margin:12px 0; color:var(--muted); font-size:15px; line-height:1.7; }
+  .career-cases p { font-size:16px; line-height:1.75; }
+  .career-role li { font-size:16px; }
+}
+@media screen and (max-width:900px) {
+  .desk-title { left:25%; right:6%; top:240px; }
+  .cover-intro p { font-size:15px; }
+  #work-experience>.wrap { gap:32px; grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
+  .career-section-heading h2 { font-size:46px; }
+}
+@media screen and (max-width:600px) {
+  .hero .desk { height:940px; }
+  .desk-title { top:330px; left:var(--pad); right:var(--pad); }
+  .desk-title .cover-name { font-size:42px; }
+  .cover-headline { font-size:12px; margin-bottom:18px; }
+  .cover-intro p { font-size:16px; }
+  .float-photo { top:780px; right:10%; }
+  .float-star { top:790px; }
+  .float-disc { top:815px; }
+  #work-experience { padding:60px 0; }
+  #work-experience>.wrap { display:block; }
+  .career-section-heading { margin-bottom:32px; }
+  .career-section-heading h2 { font-size:48px; }
+}
+@media screen {
+  .hero .desk { height:840px; }
+  .desk .float-photo { display:none; }
+  .desk .float-disc { left:19%; top:610px; }
+}
+@media screen and (max-width:600px) {
+  .hero .desk { height:940px; }
+  .desk .float-disc { left:68%; top:800px; }
+}

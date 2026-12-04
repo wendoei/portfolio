@@ -32,6 +32,16 @@ window.PFLocale = (() => {
     document.querySelectorAll('[aria-label],[alt]').forEach(el=>{
       for(const attr of ['aria-label','alt']) if(el.hasAttribute(attr)) el.setAttribute(attr,text(el.getAttribute(attr)));
     });
+    // Keep explicit language selection when navigating between local pages.
+    document.querySelectorAll('a[href]').forEach(a=>{
+      const href=a.getAttribute('href');
+      if (!href || href.startsWith('#')) return;
+      const target=new URL(href,location.href);
+      if (target.origin===location.origin && /\.html$/.test(target.pathname)) {
+        if(lang==='ko') target.searchParams.set('lang','ko');
+        a.setAttribute('href', target.pathname+target.search+target.hash);
+      }
+    });
     document.title=text(document.title.replace(/김지혜/g,lang==='en'?'Jihye Kim':'김지혜')).replace('포트폴리오',lang==='en'?'Portfolio':'포트폴리오').replace('iOS 프로젝트',lang==='en'?'iOS project':'iOS 프로젝트');
     const bar=document.querySelector('.top-in');
     if(bar&&!bar.querySelector('.language-picker')) {
