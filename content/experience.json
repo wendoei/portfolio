@@ -1,0 +1,73 @@
+{
+  "title": "Work Experience",
+  "caseLabel": "Selected work case studies",
+  "roles": [
+    {
+      "company": "Ohouse",
+      "role": "iOS Engineer",
+      "period": "Feb 2022 – Apr 2024",
+      "summary": "Home furnishing and commerce · Global app launch and integration with the Korean app",
+      "bullets": [
+        "Developed the global app with a senior engineer using modular architecture and Clean Architecture.",
+        "Used feature flags to control country- and experiment-specific releases, shipping A/B tests to evaluate product ideas.",
+        "Worked with design and backend peers from requirements and API specifications through release; later collaborated in a shared codebase with 12 iOS engineers using trunk-based development."
+      ],
+      "cases": [
+        {
+          "title": "Recoverable video uploads across app restarts",
+          "text": "I modeled video posting as a persisted UploadTask queue rather than a single API call, separating S3 transfer, post creation, and server encoding into explicit states.",
+          "items": [
+            "Kept media files in the app sandbox and persisted lightweight recovery information in UserDefaults: file URLs, state, retry count, and post metadata rather than AVAsset or AVPlayerItem objects.",
+            "Used background URLSession file uploads with server-issued S3 presigned URLs. Defined recovery paths for URL expiry, timeouts, transfer failures, and encoding failures.",
+            "Polled server encoding status, reconciled queue and UI state on completion or failure, and exposed progress and retry actions through snackbar and alert feedback."
+          ]
+        },
+        {
+          "title": "A consistent async/await networking boundary",
+          "text": "I built an async/await networking layer during the early adoption of Swift Concurrency, abstracting callback-based Alamofire and Moya calls so business logic used one asynchronous interface.",
+          "items": [
+            "Defined API response specifications and error codes with backend engineers. Shared response models and centralized error handling reduced repeated exception-handling code."
+          ]
+        }
+      ]
+    },
+    {
+      "company": "GOPAX",
+      "role": "iOS Engineer",
+      "period": "May 2021 – Jan 2022",
+      "summary": "Cryptocurrency exchange · Live market data, trading, and currency conversion",
+      "bullets": [
+        "Maintained and developed the exchange app using MVVM and RxSwift, handling real-time market data through WebSockets with Starscream.",
+        "Worked on trading and conversion business logic, focusing on state updates under frequent market changes."
+      ],
+      "cases": [
+        {
+          "title": "Make trading and conversion logic testable",
+          "text": "I expanded tests around ViewModels and refactored strongly coupled areas or code without a ViewModel to make business rules independently verifiable.",
+          "items": [
+            "Used RxTest for asynchronous event flows and Quick/Nimble for scenario-based BDD tests.",
+            "Strengthened boundary and exception cases for calculation accuracy and financial-service stability."
+          ]
+        }
+      ]
+    },
+    {
+      "company": "Lookpin",
+      "role": "Ruby on Rails Developer",
+      "period": "Nov 2019 – Nov 2020",
+      "summary": "Fashion platform · APIs for Android, iOS, and web clients",
+      "bullets": [
+        "Developed and maintained Ruby on Rails APIs serving Android, iOS, and web clients, managing response structures for different platform requirements."
+      ],
+      "cases": [
+        {
+          "title": "Query design with response time and server load in mind",
+          "text": "I improved data access by reviewing SQL query structure and indexes to avoid unnecessary database work, while learning how Redis caching supports frequently requested data.",
+          "items": [
+            "Considered both API response latency and server load when shaping data retrieval for multiple clients."
+          ]
+        }
+      ]
+    }
+  ]
+}

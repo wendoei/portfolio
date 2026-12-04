@@ -155,3 +155,23 @@ a.float-object:hover .object-label,a.float-object:focus-visible .object-label { 
     text-decoration-skip-ink:none;
   }
 }
+
+/* Career summaries and expandable work cases within About. */
+.work-experience { margin-top:40px; padding-top:28px; border-top:1px solid var(--line); }
+.work-experience header h3 { font-size:26px; margin:8px 0 24px; }
+.career-role { padding:24px 0; border-bottom:1px solid var(--line); }
+.career-role:first-child { padding-top:0; }
+.career-heading { display:flex; justify-content:space-between; gap:16px; align-items:baseline; }
+.career-heading h4 { font-size:21px; margin:0 0 4px; }
+.about .career-position { margin:0; font-size:15px; font-weight:600; }
+.about .career-period { margin:0; white-space:nowrap; font:12px/1.6 var(--mono); color:var(--muted); }
+.about .career-summary { margin:12px 0; color:var(--muted); font-size:14px; line-height:1.6; }
+.career-role ul { padding-left:20px; margin:12px 0; }
+.career-role li { font-size:15px; line-height:1.75; margin-bottom:8px; }
+.career-cases { display:grid; gap:8px; margin-top:18px; }
+.career-cases details { border:1px solid var(--line); border-radius:4px; background:rgba(255,255,255,.75); }
+.career-cases summary { padding:12px 14px; cursor:pointer; font-size:15px; font-weight:600; }
+.career-cases details>div { padding:0 14px 10px; }
+.about .career-cases p { font-size:15px; line-height:1.75; }
+@media(max-width:600px) { .career-heading { flex-direction:column; gap:6px; } .work-experience { margin-top:30px; } }
+@media print { .career-cases details>div { display:block!important; } .career-heading { break-after:avoid; } }

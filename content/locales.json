@@ -4746,5 +4746,129 @@
   [
     "Procedural map generation",
     "절차적 맵 생성"
+  ],
+  [
+    "Feb 2022 – Apr 2024",
+    "2022.02 – 2024.04"
+  ],
+  [
+    "Home furnishing and commerce · Global app launch and integration with the Korean app",
+    "인테리어·가구 커머스 · 글로벌 앱 출시와 국내 앱 통합"
+  ],
+  [
+    "Developed the global app with a senior engineer using modular architecture and Clean Architecture.",
+    "시니어 개발자와 modular architecture·Clean Architecture 기반으로 글로벌 앱을 설계·구현했습니다."
+  ],
+  [
+    "Used feature flags to control country- and experiment-specific releases, shipping A/B tests to evaluate product ideas.",
+    "Feature Flag로 국가·실험군별 노출을 제어하고 A/B 테스트 형태로 기능을 출시해 제품 가능성을 검증했습니다."
+  ],
+  [
+    "Worked with design and backend peers from requirements and API specifications through release; later collaborated in a shared codebase with 12 iOS engineers using trunk-based development.",
+    "디자이너·서버 개발자와 요구사항·API 명세·UX부터 배포까지 함께 담당했습니다. 통합 후에는 iOS 개발자 12명의 코드베이스에서 Trunk-Based Development로 협업했습니다."
+  ],
+  [
+    "Recoverable video uploads across app restarts",
+    "앱 재시작에도 복구할 수 있는 동영상 업로드"
+  ],
+  [
+    "I modeled video posting as a persisted UploadTask queue rather than a single API call, separating S3 transfer, post creation, and server encoding into explicit states.",
+    "영상 포스팅을 단발성 API 호출 대신 영속화한 UploadTask 큐로 모델링하고, S3 전송·게시 생성·서버 인코딩을 명시적인 상태로 나눴습니다."
+  ],
+  [
+    "Kept media files in the app sandbox and persisted lightweight recovery information in UserDefaults: file URLs, state, retry count, and post metadata rather than AVAsset or AVPlayerItem objects.",
+    "미디어는 앱 샌드박스 파일로 관리하고, UserDefaults에는 AVAsset·AVPlayerItem 대신 파일 URL·상태·재시도 횟수·게시 메타데이터만 저장해 작업을 복구했습니다."
+  ],
+  [
+    "Used background URLSession file uploads with server-issued S3 presigned URLs. Defined recovery paths for URL expiry, timeouts, transfer failures, and encoding failures.",
+    "서버가 발급한 S3 presigned URL과 background URLSession의 파일 업로드를 사용하고, URL 만료·timeout·전송 실패·인코딩 실패별 복구 경로를 정의했습니다."
+  ],
+  [
+    "Polled server encoding status, reconciled queue and UI state on completion or failure, and exposed progress and retry actions through snackbar and alert feedback.",
+    "서버 인코딩 상태를 polling해 성공·실패에 따라 큐와 UI를 정리하고, Snackbar·Alert로 진행 상태와 재시도 동작을 제공했습니다."
+  ],
+  [
+    "A consistent async/await networking boundary",
+    "일관된 async/await 네트워크 경계"
+  ],
+  [
+    "I built an async/await networking layer during the early adoption of Swift Concurrency, abstracting callback-based Alamofire and Moya calls so business logic used one asynchronous interface.",
+    "Swift Concurrency 도입 초기에 async/await 네트워크 계층을 구축했습니다. Alamofire·Moya의 callback 호출을 추상화해 비즈니스 로직이 같은 비동기 인터페이스를 사용하도록 했습니다."
+  ],
+  [
+    "Defined API response specifications and error codes with backend engineers. Shared response models and centralized error handling reduced repeated exception-handling code.",
+    "서버 개발자와 응답 명세·에러 코드 체계를 정의하고, 공통 응답 모델과 에러 처리 구조로 반복되는 예외 처리 코드를 줄였습니다."
+  ],
+  [
+    "May 2021 – Jan 2022",
+    "2021.05 – 2022.01"
+  ],
+  [
+    "Cryptocurrency exchange · Live market data, trading, and currency conversion",
+    "가상자산 거래소 · 실시간 시세·거래·환전"
+  ],
+  [
+    "Maintained and developed the exchange app using MVVM and RxSwift, handling real-time market data through WebSockets with Starscream.",
+    "MVVM·RxSwift 구조의 거래소 앱을 유지보수·개발하고, Starscream WebSocket으로 실시간 시세 데이터를 처리했습니다."
+  ],
+  [
+    "Worked on trading and conversion business logic, focusing on state updates under frequent market changes.",
+    "빈번한 시세 변화에 따른 화면 상태를 관리하며 거래·환전 비즈니스 로직을 개발했습니다."
+  ],
+  [
+    "Make trading and conversion logic testable",
+    "거래·환전 로직을 테스트할 수 있는 구조로"
+  ],
+  [
+    "I expanded tests around ViewModels and refactored strongly coupled areas or code without a ViewModel to make business rules independently verifiable.",
+    "ViewModel 중심으로 테스트를 확대하고, ViewModel이 없거나 의존성이 강하게 결합된 코드를 리팩터링해 비즈니스 규칙을 검증할 수 있도록 했습니다."
+  ],
+  [
+    "Used RxTest for asynchronous event flows and Quick/Nimble for scenario-based BDD tests.",
+    "RxTest로 비동기 이벤트 흐름을, Quick·Nimble로 거래·환전 시나리오 기반 BDD 테스트를 작성했습니다."
+  ],
+  [
+    "Strengthened boundary and exception cases for calculation accuracy and financial-service stability.",
+    "계산 정확성과 금융 서비스의 안정성을 위해 경계값·예외 사례를 보강했습니다."
+  ],
+  [
+    "Nov 2019 – Nov 2020",
+    "2019.11 – 2020.11"
+  ],
+  [
+    "Fashion platform · APIs for Android, iOS, and web clients",
+    "의류 플랫폼 · Android·iOS·Web 클라이언트 API"
+  ],
+  [
+    "Developed and maintained Ruby on Rails APIs serving Android, iOS, and web clients, managing response structures for different platform requirements.",
+    "Android·iOS·Web을 지원하는 Ruby on Rails API를 개발·유지보수하고, 플랫폼별 요구에 맞는 응답 구조를 관리했습니다."
+  ],
+  [
+    "Query design with response time and server load in mind",
+    "응답 속도와 서버 부하를 고려한 조회 설계"
+  ],
+  [
+    "I improved data access by reviewing SQL query structure and indexes to avoid unnecessary database work, while learning how Redis caching supports frequently requested data.",
+    "SQL 쿼리 구조와 인덱스를 검토해 불필요한 조회 비용을 줄이고, 반복 조회 데이터에 Redis 캐시를 적용하는 구조를 경험했습니다."
+  ],
+  [
+    "Considered both API response latency and server load when shaping data retrieval for multiple clients.",
+    "여러 클라이언트의 데이터 조회 방식을 정할 때 API 응답 속도와 서버 부하를 함께 고려했습니다."
+  ],
+  [
+    "Work Experience",
+    "경력"
+  ],
+  [
+    "Selected work case studies",
+    "주요 업무 사례"
+  ],
+  [
+    "3D Projects",
+    "3D 프로젝트"
+  ],
+  [
+    "Professional experience and selected work case studies",
+    "실무 경험과 주요 업무 사례"
   ]
 ]

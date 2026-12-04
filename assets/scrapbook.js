@@ -13,7 +13,7 @@ window.PFScrapbook = {
       <span class="corner-note">DIGITAL WORKSPACE / PORTFOLIO</span>
       ${floatLink('float-phone', '#ios-apps', 'iOS apps', '<span class="mini-phone"><span class="phone-island"></span><span class="phone-flower">✳</span><span class="phone-caption">made for<br>every day.</span><span class="phone-home"></span></span>')}
       ${floatLink('float-code', '#stack', 'Under the hood', '<span class="code-sticker">&lt;/&gt;</span>')}
-      ${floatLink('float-game', '#selected-work', 'Unity projects', '<span class="gamepad"><i class="dpad"></i><i class="game-button one"></i><i class="game-button two"></i><i class="game-light"></i></span>')}
+      ${floatLink('float-game', '#selected-work', '3D Projects', '<span class="gamepad"><i class="dpad"></i><i class="game-button one"></i><i class="game-button two"></i><i class="game-light"></i></span>')}
       ${floatLink('float-photo', projects[0] ? `#p-${esc(projects[0].id)}` : '#selected-work', 'A work in progress', `<span class="polaroid">${projects[0]?.cover ? `<img src="${esc(PF.srcPath(projects[0].id, projects[0].cover))}" alt="" loading="eager">` : '<span>PLAY</span>'}<span>little things, built with care</span></span>`) }
       <span class="float-object float-star" aria-hidden="true"><span class="object-art paper-star">✳</span></span>
       <span class="float-object float-disc" aria-hidden="true"><span class="object-art disc"></span></span>
@@ -25,7 +25,7 @@ window.PFScrapbook = {
     topName.innerHTML = `<span class="brand-symbol" aria-hidden="true">✳</span> ${esc(pf.profile?.nameEn || pf.profile?.name || 'Portfolio')}<span class="brand-suffix"> / portfolio</span>`;
     root.querySelector('.upd')?.classList.add('no-print');
     const nav = root.querySelector('.top nav ul');
-    nav.innerHTML = '<li><a href="#intro">About</a></li><li><a href="#ios-apps">iOS apps</a></li><li><a href="#selected-work">Unity</a></li><li><a href="#contact">Contact</a></li>';
+    nav.innerHTML = '<li><a href="#intro">About</a></li><li><a href="#ios-apps">iOS apps</a></li><li><a href="#selected-work">3D Projects</a></li><li><a href="#contact">Contact</a></li>';
     const aboutHead = root.querySelector('#intro .sec-head');
     aboutHead?.insertAdjacentHTML('beforeend', '<span class="about-stamp no-print" aria-hidden="true">thoughtfully<br><em>made.</em></span>');
     const intro = root.querySelector('#intro');
@@ -34,6 +34,11 @@ window.PFScrapbook = {
     identity.className = 'identity no-print';
     identity.innerHTML = `<p class="identity-name">${esc(pf.profile?.name || '')}<span>${esc(pf.profile?.nameEn || '')}</span></p><p>${esc(pf.profile?.headline || '')}</p>`;
     intro?.querySelector('.about')?.prepend(identity);
+    const career = window.PFLocale ? PFLocale.data(await PF.loadJSON('content/experience.json')) : await PF.loadJSON('content/experience.json');
+    const experience = document.createElement('section');
+    experience.className = 'work-experience'; experience.id = 'work-experience';
+    experience.innerHTML = `<header><p class="eyebrow">Professional experience and selected work case studies</p><h3>${esc(career.title)}</h3></header><div class="career-list">${career.roles.map((role,index)=>`<article class="career-role"><div class="career-heading"><div><h4>${esc(role.company)}</h4><p class="career-position">${esc(role.role)}</p></div><p class="career-period">${esc(role.period)}</p></div><p class="career-summary">${esc(role.summary)}</p><ul>${role.bullets.map(item=>`<li>${esc(item)}</li>`).join('')}</ul><div class="career-cases" aria-label="${esc(career.caseLabel)}">${role.cases.map((item,j)=>`<details id="work-case-${index+1}-${j+1}"><summary>${esc(item.title)}</summary><div><p>${esc(item.text)}</p><ul>${item.items.map(point=>`<li>${esc(point)}</li>`).join('')}</ul></div></details>`).join('')}</div></article>`).join('')}</div>`;
+    intro?.querySelector('.about')?.append(experience);
     originalCover.classList.add('print-cover');
     const apps = document.createElement('section');
     apps.id = 'ios-apps'; apps.className = 'sec apps-section no-print';
