@@ -29,6 +29,8 @@ window.PFScrapbook = {
       ${collage('tea', null, '', [600,600,165,150,270,310])}
       ${collage('sugar', null, '', [800,1200,235,495,330,250])}
       ${collage('exclamation', null, '', [736,1308,205,350,335,780])}
+      ${collage('snowman', null, '', [600,600,120,40,360,510])}
+      ${collage('tree', null, '', [697,1024,25,75,650,920])}
       <div class="desk-title"><p class="desk-kicker">HELLO, WELCOME TO MY</p><h2>little corner<br>of the <em>internet.</em><span class="title-star" aria-hidden="true">✳</span></h2></div>
       <div class="desk-bottom"><p>코드로 만들고, 경험으로 다듬는 작은 공간.</p><a class="text-link" href="#selected-work">Explore my work <span aria-hidden="true">＋</span></a></div>
     </div>`);

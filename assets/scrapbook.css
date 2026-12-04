@@ -274,3 +274,19 @@ a.float-object:hover .object-label,a.float-object:focus-visible .object-label { 
   .sticker-tea { width:60px; top:775px; }
   .sticker-exclamation { top:775px; }
 }
+/* Keep every supplied object in the collage, including the winter pair. */
+@media screen {
+  .sticker-snowman { width:90px; right:4%; top:610px; transform:rotate(8deg); }
+  .sticker-tree { width:90px; left:6%; top:610px; transform:rotate(-7deg); }
+  .sticker-snowman .object-art { animation-delay:-1s; }
+  .sticker-tree .object-art { animation-delay:-3s; }
+}
+@media screen and (max-width:900px) {
+  .sticker-snowman { width:80px; top:620px; }
+  .sticker-tree { width:85px; top:620px; }
+}
+@media screen and (max-width:600px) {
+  .hero .desk { height:1110px; }
+  .sticker-snowman { width:70px; right:19%; top:900px; }
+  .sticker-tree { width:70px; left:19%; top:905px; }
+}
