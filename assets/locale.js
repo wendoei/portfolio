@@ -1,7 +1,6 @@
-// Shared language preference and authored translations. English is the default.
+// English on every default visit; Korean is an explicit URL selection.
 window.PFLocale = (() => {
-  let lang = 'en';
-  try { lang = localStorage.getItem('portfolio-language') === 'ko' ? 'ko' : 'en'; } catch {}
+  const lang = new URL(location.href).searchParams.get('lang') === 'ko' ? 'ko' : 'en';
   document.documentElement.lang = lang;
   let pairs = [], lookup = new Map();
   const ready = fetch('content/locales.json', {cache:'no-cache'}).then(r=>{
@@ -39,7 +38,12 @@ window.PFLocale = (() => {
       const label=document.createElement('label');label.className='language-picker';
       label.innerHTML='<span class="pf-sr-only">Language / 언어</span><select aria-label="Language / 언어"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select>';
       const select=label.querySelector('select');select.value=lang;
-      select.addEventListener('change',()=>{try{localStorage.setItem('portfolio-language',select.value);}catch{} location.reload();});
+      select.addEventListener('change',()=>{
+        const url=new URL(location.href);
+        if(select.value==='ko') url.searchParams.set('lang','ko');
+        else url.searchParams.delete('lang');
+        location.assign(url.href);
+      });
       bar.append(label);
     }
   }
