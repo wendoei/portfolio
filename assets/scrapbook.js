@@ -1,5 +1,6 @@
 // Presentation layer only. Original profile, project data, and print content stay intact.
 window.PFScrapbook = {
+  show3DProjects: false,
   projectSkills(project, pf) {
     const { esc, inline } = PF;
     const skills = (pf.skills || []).map(skill => ({...skill, evidence:skill.evidence.filter(item => item.project === project.id)})).filter(skill => skill.evidence.length);
@@ -8,6 +9,7 @@ window.PFScrapbook = {
   async decorate(root, pf, projects) {
     const appsData = window.PFLocale ? PFLocale.data(await PF.loadJSON('data/apps.json')) : await PF.loadJSON('data/apps.json');
     const { esc } = PF;
+    const show3D = this.show3DProjects;
     const detailUrl = id => `index.html?project=${encodeURIComponent(id)}`;
     const appsPending = appsData.some(app => app.isPlaceholder);
     const hero = root.querySelector('.hero');
@@ -24,7 +26,7 @@ window.PFScrapbook = {
       <span class="corner-note">DIGITAL WORKSPACE / PORTFOLIO</span>
       ${collage('journal', '#ios-apps', 'iOS apps', [600,600,105,135,400,335])}
       ${collage('coffee', '#work-experience', 'Work Experience', [500,500,90,100,315,285])}
-      ${collage('blue-figures', '#selected-work', '3D Projects', [538,630,0,0,538,630])}
+      ${collage('blue-figures', show3D ? '#selected-work' : null, '3D Projects', [538,630,0,0,538,630])}
       ${collage('books', null, '', [736,736,40,140,640,495])}
       ${collage('tea', null, '', [600,600,165,150,270,310])}
       ${collage('sugar', null, '', [800,1200,235,495,330,250])}
@@ -32,13 +34,13 @@ window.PFScrapbook = {
       ${collage('snowman', null, '', [600,600,120,40,360,510])}
       ${collage('tree', null, '', [697,1024,25,75,650,920])}
       <div class="desk-title"><p class="desk-kicker">HELLO, WELCOME TO MY</p><h2>little corner<br>of the <em>internet.</em><span class="title-star" aria-hidden="true">✳</span></h2></div>
-      <div class="desk-bottom"><p>코드로 만들고, 경험으로 다듬는 작은 공간.</p><a class="text-link" href="#selected-work">Explore my work <span aria-hidden="true">＋</span></a></div>
+      <div class="desk-bottom"><p>코드로 만들고, 경험으로 다듬는 작은 공간.</p><a class="text-link" href="#ios-apps">Explore my work <span aria-hidden="true">＋</span></a></div>
     </div>`);
     const topName = root.querySelector('.top-name');
     topName.innerHTML = `<span class="brand-symbol" aria-hidden="true">✳</span> ${esc(pf.profile?.nameEn || pf.profile?.name || 'Portfolio')}<span class="brand-suffix"> / portfolio</span>`;
     root.querySelector('.upd')?.classList.add('no-print');
     const nav = root.querySelector('.top nav ul');
-    nav.innerHTML = '<li><a href="#work-experience">Work Experience</a></li><li><a href="#ios-apps">iOS apps</a></li><li><a href="#selected-work">3D Projects</a></li><li><a href="#contact">Contact</a></li>';
+    nav.innerHTML = '<li><a href="#work-experience">Work Experience</a></li><li><a href="#ios-apps">iOS apps</a></li>' + (show3D ? '<li><a href="#selected-work">3D Projects</a></li>' : '') + '<li><a href="#contact">Contact</a></li>';
     const intro = root.querySelector('#intro');
     const originalCover = hero.querySelector('.original-cover');
     const coverIntro = document.createElement('div');
@@ -66,7 +68,7 @@ window.PFScrapbook = {
     const work = document.createElement('section');work.id = 'selected-work';work.className='sec work-overview no-print';
     work.innerHTML = `<div class="wrap"><div class="section-heading"><div><p class="eyebrow">FROM AN IDEA TO SOMETHING PLAYABLE</p><h2>a little more <em>play.</em><span class="heading-spark" aria-hidden="true">✳</span></h2></div><p class="section-aside">UNITY PROJECTS<br>현재는 템플릿 샘플입니다</p></div><div class="work-grid">${projects.map(p=>`<a class="work-card" href="${esc(detailUrl(p.id))}"><div class="work-image">${p.cover?`<img src="${esc(PF.srcPath(p.id,p.cover))}" alt="${esc(p.title)} 게임 화면" loading="lazy">`:''}<span>VIEW PROJECT</span></div><div class="work-card-title"><h3>${esc(p.title)}</h3><span aria-hidden="true">＋</span></div><p>${esc(p.tagline || '')}</p></a>`).join('')}</div></div>`;
     // Keep the home page as an overview; project content lives on dedicated pages.
-    apps.after(work);
+    if (show3D) apps.after(work);
     root.querySelectorAll('a[href^="#p-"]').forEach(a => {
       const anchor = a.getAttribute('href').slice(3);
       const project = projects.find(p => anchor === p.id || anchor.startsWith(`${p.id}-`));

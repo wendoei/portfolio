@@ -55,9 +55,9 @@
           if (keep.has(el.id)) el.classList.remove('print-only');
           else el.remove();
         });
-        const home = 'index.html#selected-work';
+        const home = PFScrapbook.show3DProjects ? 'index.html#selected-work' : 'index.html#ios-apps';
         root.querySelector('.top-name').href = home;
-        root.querySelector('.top nav ul').innerHTML = `<li><a href="${home}">3D Projects</a></li><li><a href="index.html#work-experience">Work Experience</a></li>`;
+        root.querySelector('.top nav ul').innerHTML = `<li><a href="${home}">${PFScrapbook.show3DProjects ? '3D Projects' : 'iOS apps'}</a></li><li><a href="index.html#work-experience">Work Experience</a></li>`;
         root.querySelector('main').insertAdjacentHTML('beforeend', PFScrapbook.projectSkills(project, pf));
         document.title = `${project.title} · Portfolio`;
       }
@@ -103,7 +103,7 @@
     if (m) h = m[1].replace(/^(stack|glance)-\d+$/, '$1');
     const sn = /^s-(\d+)$/.exec(h);
     if (sn) return nth(+sn[1]);
-    return { intro: 'work-experience', skills: 'stack', projects: projects[0] ? `p-${projects[0].id}` : '', summary: 'glance' }[h] ?? h;
+    return { 'selected-work': PFScrapbook.show3DProjects ? 'selected-work' : 'ios-apps', intro: 'work-experience', skills: 'stack', projects: projects[0] ? `p-${projects[0].id}` : '', summary: 'glance' }[h] ?? h;
   }
 
   function render(pf, projects) {
